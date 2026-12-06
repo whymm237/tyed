@@ -1,0 +1,9 @@
+[package]
+name = "tyed"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+crossterm = "0.27"
+portable-pty = "0.8"
+vt100 = "0.15"
