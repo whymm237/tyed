@@ -10,6 +10,8 @@ pub enum Language {
     Rust,
     Python,
     Java,
+    Toml,
+    Yaml,
     Plain,
 }
 
@@ -21,6 +23,8 @@ impl Language {
             "rs" => Language::Rust,
             "py" | "pyw" | "pyi" => Language::Python,
             "java" => Language::Java,
+            "toml" => Language::Toml,
+            "yaml" | "yml" => Language::Yaml,
             _ => Language::Plain,
         }
     }
@@ -37,7 +41,7 @@ pub fn highlight_line(lang: Language, line: &str) -> Vec<HighlightSpan> {
         Language::Rust => rust::highlight_line(line),
         Language::Python => python::highlight_line(line),
         Language::Java => java::highlight_line(line),
-        Language::Plain => {
+        Language::Toml | Language::Yaml | Language::Plain => {
             if line.is_empty() {
                 Vec::new()
             } else {

@@ -2,142 +2,140 @@ use crate::app::App;
 use crossterm::cursor::MoveTo;
 use crossterm::queue;
 use crossterm::style::{Color, Print, SetBackgroundColor, SetForegroundColor};
-use std::io::{self, Write};
-use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::hash::{Hash, Hasher};
 use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::io::{self, Write};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 
-static CACHE_HASH: AtomicU64 = AtomicU64::new(0);
+static CONTENT_HASH: AtomicU64 = AtomicU64::new(0);
+static LAST_MID_H: AtomicU16 = AtomicU16::new(0);
+static LAST_SIDEBAR_W: AtomicU16 = AtomicU16::new(0);
 
 pub fn invalidate() {
-    CACHE_HASH.store(u64::MAX, Ordering::Relaxed);
-}
-
-fn get_file_color(path: &Path, is_dir: bool) -> Color {
-    if is_dir {
-        return Color::Blue;
-    }
-    if path.is_symlink() {
-        return Color::Cyan;
-    }
-    
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = path.metadata() {
-            if meta.permissions().mode() & 0o111 != 0 {
-                return Color::Green;
-            }
-        }
-    }
-
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-    match ext.as_str() {
-        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "svg" | "webp" | "ico" => Color::Magenta,
-        "zip" | "tar" | "gz" | "rar" | "7z" | "bz2" | "xz" => Color::Red,
-        "rs" | "py" | "js" | "ts" | "c" | "cpp" | "h" | "java" | "go" | "sh" | "toml" | "json" => Color::Yellow,
-        _ => Color::Reset,
-    }
+    CONTENT_HASH.store(u64::MAX, Ordering::Relaxed);
+    LAST_MID_H.store(0, Ordering::Relaxed);
+    LAST_SIDEBAR_W.store(0, Ordering::Relaxed);
 }
 
 pub fn draw(out: &mut impl Write, app: &App, sidebar_w: u16, mid_h: u16) -> io::Result<()> {
-    if !app.sidebar_open { 
-        CACHE_HASH.store(u64::MAX, Ordering::Relaxed);
-        // 【核心修复】：清空前 2 列，并画出显眼的 ▶ 按钮
+    if !app.sidebar_open {
+        CONTENT_HASH.store(u64::MAX, Ordering::Relaxed);
+        LAST_MID_H.store(0, Ordering::Relaxed);
+        LAST_SIDEBAR_W.store(0, Ordering::Relaxed);
         for i in 0..mid_h {
-            queue!(out, MoveTo(0, 1 + i), SetBackgroundColor(Color::Reset), Print("  "))?;
+            queue!(
+                out, MoveTo(0, 1 + i),
+                SetBackgroundColor(Color::Rgb { r: 20, g: 20, b: 25 }),
+                Print("  ")
+            )?;
         }
-        queue!(out, MoveTo(0, 1), SetBackgroundColor(Color::DarkGrey), SetForegroundColor(Color::Green), Print("▶"))?;
-        return Ok(()); 
+        queue!(
+            out, MoveTo(0, 1),
+            SetBackgroundColor(Color::Rgb { r: 45, g: 45, b: 55 }),
+            SetForegroundColor(Color::Green),
+            Print("▶ ")
+        )?;
+        return Ok(());
     }
-    
+
+    // 【fix】：内容 hash 不含 mid_h。只有内容（items/selected/scroll/width）变了才全量重画。
     let mut hasher = DefaultHasher::new();
     sidebar_w.hash(&mut hasher);
-    mid_h.hash(&mut hasher);
     app.tree.selected.hash(&mut hasher);
     app.tree.scroll_y.hash(&mut hasher);
     for item in &app.tree.items {
         item.name.hash(&mut hasher);
         item.expanded.hash(&mut hasher);
         item.depth.hash(&mut hasher);
-        item.is_last.hash(&mut hasher);
     }
-    let hash = hasher.finish();
-    
-    if hash == CACHE_HASH.load(Ordering::Relaxed) {
+    let content_hash = hasher.finish();
+
+    let old_content_hash = CONTENT_HASH.load(Ordering::Relaxed);
+    let old_mid_h = LAST_MID_H.load(Ordering::Relaxed);
+    let old_sidebar_w = LAST_SIDEBAR_W.load(Ordering::Relaxed);
+
+    let content_changed = content_hash != old_content_hash;
+    let height_changed = mid_h != old_mid_h;
+    let width_changed = sidebar_w != old_sidebar_w;
+
+    if !content_changed && !height_changed && !width_changed {
         return Ok(());
     }
-    CACHE_HASH.store(hash, Ordering::Relaxed);
 
-    let bg = Color::Reset;
-    queue!(out, SetBackgroundColor(bg))?;
+    CONTENT_HASH.store(content_hash, Ordering::Relaxed);
+    LAST_MID_H.store(mid_h, Ordering::Relaxed);
+    LAST_SIDEBAR_W.store(sidebar_w, Ordering::Relaxed);
+
+    let bg = Color::Rgb { r: 20, g: 20, b: 25 };
     let blanks = " ".repeat(sidebar_w as usize);
-    for i in 0..mid_h {
-        queue!(out, MoveTo(0, 1 + i), Print(&blanks))?;
-    }
-
-    queue!(out, MoveTo(1, 1), SetForegroundColor(Color::Green), Print("[-]"))?;
 
     let max_rows = mid_h.saturating_sub(1) as usize;
-    let line_fg = Color::DarkGrey;
+    let old_max_rows = if old_mid_h > 0 { old_mid_h.saturating_sub(1) as usize } else { 0 };
 
-    for i in 0..max_rows {
+    // 只有内容或宽度变了才全量清 + 重画 header
+    if content_changed || width_changed {
+        queue!(out, SetBackgroundColor(bg))?;
+        for i in 0..mid_h {
+            queue!(out, MoveTo(0, 1 + i), Print(&blanks))?;
+        }
+        queue!(
+            out, MoveTo(1, 1),
+            SetBackgroundColor(bg),
+            SetForegroundColor(Color::Green),
+            Print("[-]")
+        )?;
+    } else if height_changed && mid_h < old_mid_h {
+        // 高度缩小 —— 只清掉不再属于 sidebar 的底部几行
+        queue!(out, SetBackgroundColor(bg))?;
+        for i in mid_h..old_mid_h {
+            queue!(out, MoveTo(0, 1 + i), Print(&blanks))?;
+        }
+    } else if height_changed && mid_h > old_mid_h {
+        // 【fix】：高度增大 —— 清掉新暴露出来的行（从 x=0 开始覆盖），
+        // 否则 x=0 列残留终端之前画的字符（截图里那两个 "w"）。
+        // item 循环用 MoveTo(1, y) 从 x=1 开始画，x=0 需要在这里清。
+        queue!(out, SetBackgroundColor(bg))?;
+        for i in old_max_rows..max_rows {
+            let y = 2 + i as u16;
+            queue!(out, MoveTo(0, y), Print(&blanks))?;
+        }
+    }
+    // 高度增大时不需要清，新增行由下面的 item 循环画上
+
+
+    let start_row = if content_changed || width_changed {
+        0
+    } else {
+        // 只有高度变了：只画之前没画过的那些行
+        old_max_rows
+    };
+
+    for i in start_row..max_rows {
         let item_idx = app.tree.scroll_y + i;
-        if item_idx >= app.tree.items.len() { break; }
-        
-        let item = &app.tree.items[item_idx];
         let y = 2 + i as u16;
 
-        let mut prefix = String::new();
-        for &is_last_ancestor in &item.ancestor_is_last {
-            if is_last_ancestor {
-                prefix.push_str("   ");
-            } else {
-                prefix.push_str("│  ");
-            }
-        }
-        if item.is_last {
-            prefix.push_str("└──");
-        } else {
-            prefix.push_str("├──");
+        if item_idx >= app.tree.items.len() {
+            let pad = " ".repeat(sidebar_w.saturating_sub(1) as usize);
+            queue!(out, MoveTo(1, y), SetBackgroundColor(bg), Print(&pad))?;
+            continue;
         }
 
-        if item.is_dir {
-            if item.expanded { prefix.push_str("▼ "); }
-            else { prefix.push_str("▶ "); }
-        } else {
-            prefix.push_str("  "); 
-        }
+        let item = &app.tree.items[item_idx];
+        let prefix = if item.is_dir {
+            if item.expanded { "▼ " } else { "▶ " }
+        } else { "  " };
+        let text = format!("{}{}{}", " ".repeat(item.depth * 2), prefix, item.name);
+        let disp: String = text.chars().take(sidebar_w.saturating_sub(2) as usize).collect();
 
         let is_sel = item_idx == app.tree.selected;
-        let row_bg = if is_sel { Color::DarkGrey } else { bg };
-        
-        let name_fg = if is_sel { 
-            Color::White 
-        } else { 
-            get_file_color(&item.path, item.is_dir) 
-        };
+        let row_bg = if is_sel { Color::Rgb { r: 38, g: 79, b: 120 } } else { bg };
+        let fg = if is_sel { Color::White }
+            else if item.is_dir { Color::Rgb { r: 255, g: 215, b: 0 } }
+            else { Color::Grey };
 
-        let max_w = sidebar_w.saturating_sub(2) as usize;
-        
-        let prefix_disp: String = prefix.chars().take(max_w).collect();
-        let prefix_w = prefix_disp.chars().count();
-        
-        queue!(out, MoveTo(1, y), SetBackgroundColor(row_bg), SetForegroundColor(line_fg), Print(&prefix_disp))?;
-
-        if prefix_w < max_w {
-            let remaining_w = max_w - prefix_w;
-            let name_disp: String = item.name.chars().take(remaining_w).collect();
-            let name_w = name_disp.chars().count();
-            
-            queue!(out, MoveTo(1 + prefix_w as u16, y), SetBackgroundColor(row_bg), SetForegroundColor(name_fg), Print(&name_disp))?;
-
-            let pad = remaining_w.saturating_sub(name_w);
-            if pad > 0 { 
-                queue!(out, SetBackgroundColor(row_bg), Print(" ".repeat(pad)))?; 
-            }
-        }
+        queue!(out, MoveTo(1, y), SetBackgroundColor(row_bg), SetForegroundColor(fg), Print(&disp))?;
+        let pad = sidebar_w.saturating_sub(1).saturating_sub(disp.chars().count() as u16) as usize;
+        if pad > 0 { queue!(out, SetBackgroundColor(row_bg), Print(" ".repeat(pad)))?; }
     }
     Ok(())
 }

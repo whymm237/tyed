@@ -47,11 +47,28 @@ impl Drop for RawTerminal {
 }
 
 fn main() -> io::Result<()> {
+    // 【新增】：panic hook —— 保证 panic 时先恢复终端再打印消息
+    // 否则 alt screen 会把 panic 信息盖住，看起来就是"闪退"看不到原因
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        use std::io::Write;
+        let _ = disable_raw_mode();
+        let _ = execute!(stdout(), LeaveAlternateScreen, DisableMouseCapture, Show);
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true).append(true)
+            .open("/tmp/tyed-panic.log")
+        {
+            let _ = writeln!(f, "PANIC: {}", info);
+            let _ = writeln!(f, "{}", std::backtrace::Backtrace::force_capture());
+        }
+        default_hook(info);
+    }));
+
     let _guard = RawTerminal::enter()?;
     let mut out = stdout();
 
     let (tx, rx) = channel();
-    
+
     let tx_input = tx.clone();
     thread::spawn(move || loop {
         if let Ok(ev) = event::read() {
@@ -61,11 +78,12 @@ fn main() -> io::Result<()> {
 
     let arg_path = std::env::args().nth(1).map(PathBuf::from);
     let mut app = App::new(tx, arg_path);
-    
+
     let mut dirty = DirtyTarget::All;
     let mut last_has_dialog = false;
     let mut last_has_toast = false;
-    let mut last_has_context = false; // 【新增】：追踪右键菜单状态
+    let mut last_has_confirm = false;
+    let mut last_has_context = false;
 
     loop {
         let (tw, th) = terminal::size()?;
@@ -73,11 +91,10 @@ fn main() -> io::Result<()> {
         let has_dialog = app.input_dialog.is_some();
         if has_dialog != last_has_dialog {
             last_has_dialog = has_dialog;
-            execute!(out, Clear(ClearType::All))?;
             if !app.tabs.is_empty() {
                 app.active_ed().render_cache.borrow_mut().clear();
             }
-            ui::invalidate_all(); 
+            ui::invalidate_all();
             dirty = DirtyTarget::All;
         }
 
@@ -91,7 +108,16 @@ fn main() -> io::Result<()> {
             dirty = DirtyTarget::All;
         }
 
-        // 【核心修复】：右键菜单开启或关闭时，强行清除缓存，防止残影
+        let has_confirm = app.confirm_dialog.is_some();
+        if has_confirm != last_has_confirm {
+            last_has_confirm = has_confirm;
+            if !app.tabs.is_empty() {
+                app.active_ed().render_cache.borrow_mut().clear();
+            }
+            ui::invalidate_all();
+            dirty = DirtyTarget::All;
+        }
+
         let has_context = app.context_menu.is_some();
         if has_context != last_has_context {
             last_has_context = has_context;
@@ -110,10 +136,6 @@ fn main() -> io::Result<()> {
             }
         }
 
-        if app.toast.is_some() || app.confirm_dialog.is_some() || app.context_menu.is_some() {
-            dirty = DirtyTarget::All;
-        }
-
         if dirty != DirtyTarget::None {
             queue!(out, Hide)?;
 
@@ -130,13 +152,13 @@ fn main() -> io::Result<()> {
             let hide_cursor = if app.confirm_dialog.is_some() || app.context_menu.is_some() {
                 true
             } else if app.input_dialog.is_some() {
-                false 
+                false
             } else if app.focus_bottom && app.bottom_open && app.bottom_active_tab == crate::app::BottomTab::Terminal {
-                false 
+                false
             } else if app.tabs.is_empty() {
-                true  
+                true
             } else {
-                app.active_ed().completion.active 
+                app.active_ed().completion.active
             };
 
             if hide_cursor {
@@ -146,7 +168,7 @@ fn main() -> io::Result<()> {
             } else {
                 queue!(out, Hide)?;
             }
-            
+
             out.flush()?;
             dirty = DirtyTarget::None;
         }
@@ -155,9 +177,9 @@ fn main() -> io::Result<()> {
             Ok(AppEvent::Input(Event::Key(key))) if key.kind == KeyEventKind::Press => {
                 let prev_bottom = app.bottom_open;
                 let prev_sidebar = app.sidebar_open;
-                
+
                 input::handle_key(&mut app, key, tw, th);
-                
+
                 if app.bottom_open != prev_bottom || app.sidebar_open != prev_sidebar {
                     dirty = DirtyTarget::All;
                 } else if app.focus_bottom && app.bottom_open && app.bottom_active_tab == crate::app::BottomTab::Terminal {
@@ -165,14 +187,14 @@ fn main() -> io::Result<()> {
                 } else {
                     dirty = DirtyTarget::EditorOnly;
                 }
-                
-                if app.input_dialog.is_some() || app.confirm_dialog.is_some() || app.context_menu.is_some() || app.toast.is_some() {
+
+                if app.input_dialog.is_some() || app.confirm_dialog.is_some() || app.context_menu.is_some() {
                     dirty = DirtyTarget::All;
                 }
             }
             Ok(AppEvent::Input(Event::Mouse(mouse))) => {
                 if input::handle_mouse(&mut app, mouse, tw, th) {
-                    dirty = DirtyTarget::All; 
+                    dirty = DirtyTarget::All;
                 }
             }
             Ok(AppEvent::Input(Event::Resize(_, _))) => {
@@ -193,7 +215,9 @@ fn main() -> io::Result<()> {
             }
             _ => {}
         }
-        if app.should_quit { break; }
+        if app.should_quit {
+            break;
+        }
     }
     Ok(())
 }

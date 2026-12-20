@@ -13,11 +13,9 @@ pub struct EditorView {
 }
 
 pub fn calc_editor_view(app: &App, term_w: u16, term_h: u16) -> EditorView {
-    // 【核心修复】：如果侧边栏关闭，起始位置挪到 x = 2，给 ▶ 按钮留出空间
-    let sb = if app.sidebar_open { app.sidebar_w } else { 2 };
+    let sb = if app.sidebar_open { app.sidebar_w } else { 0 };
     let bh = if app.bottom_open { app.bottom_h } else { 0 };
     let mid_h = term_h.saturating_sub(1).saturating_sub(bh);
-    
     EditorView {
         x: sb,
         y: 2,
@@ -31,7 +29,7 @@ fn get_str_width(s: &str) -> u16 {
 }
 
 pub fn calc_cursor_pos(app: &App, term_w: u16, term_h: u16) -> Option<(u16, u16)> {
-    if app.confirm_dialog.is_some() || app.context_menu.is_some() { return None; }
+    if app.confirm_dialog.is_some() { return None; }
 
     if let Some(dialog) = &app.input_dialog {
         let box_w = 40u16;
@@ -44,6 +42,10 @@ pub fn calc_cursor_pos(app: &App, term_w: u16, term_h: u16) -> Option<(u16, u16)
 
     if app.focus_bottom && app.bottom_open && app.bottom_active_tab == BottomTab::Terminal {
         if let Some(pty) = &app.pty {
+            // 【新行为】：滚动查看历史时隐藏光标
+            if pty.scroll_offset > 0 {
+                return None;
+            }
             let by = term_h.saturating_sub(app.bottom_h);
             let (crow, ccol) = pty.parser.screen().cursor_position();
             if !pty.closed && crow < app.bottom_h.saturating_sub(1) && ccol < term_w {

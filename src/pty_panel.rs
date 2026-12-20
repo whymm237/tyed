@@ -1,5 +1,6 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
+use std::cell::RefCell;
 use std::io::{Read, Write};
 use std::sync::mpsc::{channel, Receiver};
 use std::thread;
@@ -12,6 +13,8 @@ pub struct PtyPanel {
     pub rows: u16,
     pub cols: u16,
     pub closed: bool,
+    pub render_cache: RefCell<Vec<String>>,
+    pub scroll_offset: usize,
 }
 
 impl PtyPanel {
@@ -58,17 +61,34 @@ impl PtyPanel {
             rows,
             cols,
             closed: false,
+            render_cache: RefCell::new(Vec::new()),
+            scroll_offset: 0,
         }
     }
 
     pub fn resize(&mut self, rows: u16, cols: u16) {
         if self.rows != rows || self.cols != cols {
+            let saved_offset = self.scroll_offset;
+            // 【fix】：resize 前先把 scrollback 重置为 0，避免 set_size 内部或
+            // 后续 cell 访问因为 scrollback_offset 超过新网格行数而下溢 panic
+            if self.scroll_offset > 0 {
+                self.parser.screen_mut().set_scrollback(0);
+            }
             self.rows = rows;
             self.cols = cols;
-            self.parser.set_size(rows.max(1), cols.max(1));
+            self.parser.screen_mut().set_size(rows.max(1), cols.max(1));
             let _ = self.master.resize(PtySize {
                 rows: rows.max(1), cols: cols.max(1), pixel_width: 0, pixel_height: 0,
             });
+            // 恢复 scrollback（如果新尺寸下能安全恢复）
+            if saved_offset > 0 {
+                if self.try_set_scrollback(saved_offset) {
+                    self.scroll_offset = self.parser.screen().scrollback();
+                } else {
+                    self.scroll_offset = 0;
+                }
+            }
+            self.render_cache.borrow_mut().clear();
         }
     }
 
@@ -79,11 +99,25 @@ impl PtyPanel {
             if data.is_empty() { self.closed = true; break; }
             self.parser.process(&data);
         }
+        if received && self.scroll_offset > 0 {
+            if !self.probe_visible() {
+                self.scroll_offset = 0;
+                self.parser.screen_mut().set_scrollback(0);
+                self.render_cache.borrow_mut().clear();
+            } else {
+                self.scroll_offset = self.parser.screen().scrollback();
+            }
+        }
         received
     }
 
     pub fn write_input(&mut self, event: KeyEvent) {
         if self.closed { return; }
+        if self.scroll_offset > 0 {
+            self.scroll_offset = 0;
+            self.parser.screen_mut().set_scrollback(0);
+            self.render_cache.borrow_mut().clear();
+        }
         let mut buf = Vec::new();
         match event.code {
             KeyCode::Char(c) => {
@@ -118,11 +152,62 @@ impl PtyPanel {
 
     pub fn send_mouse_scroll(&mut self, up: bool) {
         if self.closed { return; }
-        
         if self.parser.screen().mouse_protocol_mode() != vt100::MouseProtocolMode::None {
             let seq = if up { b"\x1b[<64;20;10M" } else { b"\x1b[<65;20;10M" };
             let _ = self.writer.write_all(seq);
             let _ = self.writer.flush();
         }
+    }
+
+    pub fn scroll_up(&mut self, n: usize) {
+        let current = self.parser.screen().scrollback();
+        let target = current.saturating_add(n);
+        if self.try_set_scrollback(target) {
+            let actual = self.parser.screen().scrollback();
+            if actual != current {
+                self.scroll_offset = actual;
+                self.render_cache.borrow_mut().clear();
+            }
+        }
+    }
+
+    pub fn scroll_down(&mut self, n: usize) {
+        let current = self.parser.screen().scrollback();
+        let target = current.saturating_sub(n);
+        if self.try_set_scrollback(target) {
+            let actual = self.parser.screen().scrollback();
+            if actual != current {
+                self.scroll_offset = actual;
+                self.render_cache.borrow_mut().clear();
+            }
+        }
+    }
+
+    pub fn is_mouse_captured(&self) -> bool {
+        self.parser.screen().mouse_protocol_mode() != vt100::MouseProtocolMode::None
+    }
+
+    fn try_set_scrollback(&mut self, target: usize) -> bool {
+        let prev = self.parser.screen().scrollback();
+        if target == prev { return true; }
+        self.parser.screen_mut().set_scrollback(target);
+        if self.probe_visible() {
+            true
+        } else {
+            self.parser.screen_mut().set_scrollback(prev);
+            false
+        }
+    }
+
+    // 【fix】：要求 cell(0,0) 返回 Some（有实际内容），而不是只看"没 panic"。
+    // 这样空白 offset（visible_rows == 0）不会被当成合法位置接受。
+    fn probe_visible(&self) -> bool {
+        let prev_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        let safe = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.parser.screen().cell(0, 0).is_some()
+        })).unwrap_or(false);
+        std::panic::set_hook(prev_hook);
+        safe
     }
 }

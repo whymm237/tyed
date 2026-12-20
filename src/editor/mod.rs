@@ -1,5 +1,7 @@
 mod completion;
 mod selection;
+pub mod snippet;
+use snippet::SnippetSession;
 
 pub use completion::word_start_col;
 use completion::Completer;
@@ -34,6 +36,7 @@ pub struct Editor {
     pub language: Language,
     pub render_cache: RefCell<Vec<Option<RenderCacheItem>>>,
     pub prev_overlay_active: Cell<bool>,
+    pub snippet: Option<SnippetSession>,
 }
 
 impl Editor {
@@ -52,6 +55,7 @@ impl Editor {
             language: Language::Plain,
             render_cache: RefCell::new(Vec::new()),
             prev_overlay_active: Cell::new(false),
+            snippet: None,
         }
     }
 
@@ -99,6 +103,11 @@ impl Editor {
     pub fn char_to_byte(&self, row: usize, col: usize) -> usize {
         let line = &self.lines[row];
         line.char_indices().nth(col).map(|(i, _)| i).unwrap_or(line.len())
+    }
+
+    // 【新增】：取某位置的字符，越界返回 None
+    pub fn char_at(&self, row: usize, col: usize) -> Option<char> {
+        self.lines.get(row)?.chars().nth(col)
     }
 
     pub fn set_cursor(&mut self, row: usize, col: usize) {
@@ -231,10 +240,11 @@ impl Editor {
     }
 
     pub fn insert_char(&mut self, c: char) {
-        self.delete_selection();
         self.preferred_col = None;
-        
         if c == '\t' {
+            if self.selection_anchor.is_some() {
+                self.delete_selection();
+            }
             for _ in 0..4 {
                 let byte_idx = self.char_to_byte(self.cursor_row, self.cursor_col);
                 self.lines[self.cursor_row].insert(byte_idx, ' ');
@@ -242,57 +252,144 @@ impl Editor {
             }
             self.modified = true;
             self.completion.close();
-            self.selection_anchor = None;
             return;
         }
 
-        if c == '}' {
-            let line = &self.lines[self.cursor_row];
-            let before: String = line.chars().take(self.cursor_col).collect();
-            if before.trim().is_empty() && before.len() >= 4 {
-                self.lines[self.cursor_row].drain(..4);
-                self.cursor_col -= 4;
-            }
-        }
-        
-        if c == ';' {
-            let line = &self.lines[self.cursor_row];
-            let before: String = line.chars().take(self.cursor_col).collect();
-            let trimmed = before.trim();
-            if (trimmed == "return" || trimmed == "break" || trimmed == "continue" || trimmed == "pass" || trimmed == "raise"
-                || trimmed.starts_with("return ") || trimmed.starts_with("break ") || trimmed.starts_with("continue ") || trimmed.starts_with("pass ") || trimmed.starts_with("raise "))
-                && before.starts_with("    ") 
-            {
-                self.lines[self.cursor_row].drain(..4);
-                self.cursor_col -= 4;
+        // 【新增】：配对映射（开括号 → 闭括号；引号自配）
+        let pair = match c {
+            '(' => Some(')'),
+            '[' => Some(']'),
+            '{' => Some('}'),
+            '"' => Some('"'),
+            '\'' => Some('\''),
+            _ => None,
+        };
+
+        // (1) 有选区且是开括号/引号：包裹选区
+        if let Some(close) = pair {
+            if self.selection_anchor.is_some() {
+                if let Some(((sr, sc), (er, ec))) = self.selection_range() {
+                    // 先插闭合符（位置靠后不影响起始位置）
+                    let end_byte = self.char_to_byte(er, ec);
+                    self.lines[er].insert(end_byte, close);
+                    let start_byte = self.char_to_byte(sr, sc);
+                    self.lines[sr].insert(start_byte, c);
+                    // 光标放到闭合符后面
+                    if sr == er {
+                        self.cursor_row = sr;
+                        self.cursor_col = ec + 2;
+                    } else {
+                        self.cursor_row = er;
+                        self.cursor_col = ec + 1;
+                    }
+                    self.selection_anchor = None;
+                    self.modified = true;
+                    self.completion.close();
+                    return;
+                }
             }
         }
 
+        // (2) 跳过闭合符：光标后的字符正好是 c 时，光标右移一格不插入
+        if matches!(c, ')' | ']' | '}' | '"' | '\'') {
+            if let Some(next) = self.char_at(self.cursor_row, self.cursor_col) {
+                if next == c {
+                    // 如果有选区先清掉（防止残留）
+                    self.selection_anchor = None;
+                    self.cursor_col += 1;
+                    self.modified = true;
+                    self.completion.close();
+                    return;
+                }
+            }
+        }
+
+        // (3) 决定是否配对插入
+        // 已有选区：正常插入（非开括号的情况）
+        if self.selection_anchor.is_some() {
+            self.delete_selection();
+        }
+
+        let should_pair = match c {
+            '(' | '[' | '{' => true,
+            '"' | '\'' => {
+                // 引号：只有前一个字符不是标识符字符时才配对
+                // 避免在已有字符串内部输入引号时误配
+                let prev = if self.cursor_col > 0 {
+                    self.char_at(self.cursor_row, self.cursor_col - 1)
+                } else {
+                    None
+                };
+                let prev_is_id = prev.map_or(false, |ch| ch.is_alphanumeric() || ch == '_');
+                !prev_is_id
+            }
+            _ => false,
+        };
+
         let byte_idx = self.char_to_byte(self.cursor_row, self.cursor_col);
-        self.lines[self.cursor_row].insert(byte_idx, c);
-        self.cursor_col += 1;
+        if should_pair {
+            if let Some(close) = pair {
+                self.lines[self.cursor_row].insert(byte_idx, c);
+                self.lines[self.cursor_row].insert(byte_idx + c.len_utf8(), close);
+                self.cursor_col += 1; // 光标在中间
+            }
+        } else {
+            self.lines[self.cursor_row].insert(byte_idx, c);
+            self.cursor_col += 1;
+        }
         self.modified = true;
-        self.selection_anchor = None;
 
         if c.is_alphanumeric() || c == '_' {
             let line_clone = self.lines[self.cursor_row].clone();
-            self.completion.trigger(&line_clone, self.cursor_col, self.language);
+            self.completion.trigger(&line_clone, self.cursor_col, self.language, &self.lines, self.cursor_row);
         } else {
             self.completion.close();
         }
     }
 
     pub fn insert_newline(&mut self) {
-        self.delete_selection();
+        if self.selection_anchor.is_some() {
+            self.delete_selection();
+        }
         self.preferred_col = None;
+
+        // 【新增】：光标在 `{|}` 中间时按回车 → 展开成代码块
+        let prev_ch = if self.cursor_col > 0 {
+            self.char_at(self.cursor_row, self.cursor_col - 1)
+        } else { None };
+        let next_ch = self.char_at(self.cursor_row, self.cursor_col);
+        if prev_ch == Some('{') && next_ch == Some('}') {
+            let line = &self.lines[self.cursor_row];
+            let base_indent: usize = line.chars().take_while(|c| *c == ' ').count();
+            let new_indent = base_indent + 4;
+
+            let byte_idx = self.char_to_byte(self.cursor_row, self.cursor_col);
+            let left = self.lines[self.cursor_row][..byte_idx].to_string();
+            let right = self.lines[self.cursor_row][byte_idx..].to_string();
+
+            // 当前行 = prefix{（left 包含 `{`）
+            self.lines[self.cursor_row] = left;
+            // 新行 = 新缩进（光标放这里）
+            self.lines.insert(self.cursor_row + 1, " ".repeat(new_indent));
+            // 闭合行 = 基础缩进 + }suffix
+            self.lines.insert(self.cursor_row + 2, format!("{}{}", " ".repeat(base_indent), right));
+
+            self.cursor_row += 1;
+            self.cursor_col = new_indent;
+            self.modified = true;
+            self.completion.close();
+            return;
+        }
+
+        // 原有逻辑
         let byte_idx = self.char_to_byte(self.cursor_row, self.cursor_col);
         let line = &self.lines[self.cursor_row];
         let mut indent = 0;
         for ch in line.chars() { if ch == ' ' { indent += 1; } else { break; } }
-        
+
         let prefix = line[..byte_idx].trim_end();
-        if prefix.ends_with('{') { 
-            indent += 4; 
+        if prefix.ends_with('{') {
+            indent += 4;
         } else if self.language == Language::Python && prefix.ends_with(':') {
             indent += 4;
         }
@@ -303,25 +400,29 @@ impl Editor {
         self.cursor_col = indent;
         self.modified = true;
         self.completion.close();
-        self.selection_anchor = None; // Always clear selection after newline
     }
 
     pub fn backspace(&mut self) {
-        if self.delete_selection() {
+        if self.selection_anchor.is_some() {
+            self.delete_selection();
             return;
         }
         self.preferred_col = None;
-        
         if self.cursor_col > 0 {
-            let line = &self.lines[self.cursor_row];
-            let before: String = line.chars().take(self.cursor_col).collect();
-            
-            if before.trim().is_empty() && before.len() >= 4 {
-                let prev = self.cursor_col - 4;
-                let s = self.char_to_byte(self.cursor_row, prev);
-                let e = self.char_to_byte(self.cursor_row, self.cursor_col);
+            // 【新增】：配对删除 —— 光标前是开符、光标后是闭合符时一起删
+            let prev_ch = self.char_at(self.cursor_row, self.cursor_col - 1);
+            let cur_ch = self.char_at(self.cursor_row, self.cursor_col);
+            let is_pair = match (prev_ch, cur_ch) {
+                (Some('('), Some(')')) | (Some('['), Some(']'))
+                | (Some('{'), Some('}')) | (Some('"'), Some('"'))
+                | (Some('\''), Some('\'')) => true,
+                _ => false,
+            };
+            if is_pair {
+                let s = self.char_to_byte(self.cursor_row, self.cursor_col - 1);
+                let e = self.char_to_byte(self.cursor_row, self.cursor_col + 1);
                 self.lines[self.cursor_row].replace_range(s..e, "");
-                self.cursor_col = prev;
+                self.cursor_col -= 1;
                 self.modified = true;
             } else {
                 let prev = self.cursor_col - 1;
@@ -340,10 +441,9 @@ impl Editor {
             self.modified = true;
         }
         self.completion.close();
-        self.selection_anchor = None;
         if self.cursor_col > 0 {
             let line_clone = self.lines[self.cursor_row].clone();
-            self.completion.trigger(&line_clone, self.cursor_col, self.language);
+            self.completion.trigger(&line_clone, self.cursor_col, self.language, &self.lines, self.cursor_row);
         }
     }
 
@@ -356,12 +456,246 @@ impl Editor {
         let chars: Vec<char> = line.chars().collect();
         let before: String = chars[..start].iter().collect();
         let after: String = chars[self.cursor_col..].iter().collect();
+
+        // 【实时模板展开】
+        if let Some(tpl) = snippet::snippet_template(self.language, &word) {
+            let before_pure = before.chars().all(|c| c == ' ');
+            let base_indent = if before_pure { before.chars().count() } else { 0 };
+            let expanded = snippet::expand_template(tpl, base_indent);
+
+            let mut new_lines = expanded.lines.clone();
+            if !before_pure {
+                if let Some(first) = new_lines.get_mut(0) {
+                    *first = format!("{}{}", before, first.trim_start_matches(' '));
+                }
+            }
+            if !after.is_empty() {
+                if let Some(last) = new_lines.last_mut() {
+                    last.push_str(&after);
+                }
+            }
+
+            let start_row = self.cursor_row;
+            let end_row = start_row + new_lines.len().saturating_sub(1);
+
+            self.lines[start_row] = new_lines[0].clone();
+            for (i, l) in new_lines.into_iter().enumerate().skip(1) {
+                self.lines.insert(start_row + i, l);
+            }
+
+            // 找第一个 var 的首次出现（扫描插入后的实际文本）
+            if let Some(first_var) = tpl.vars.first() {
+                let var_len = first_var.chars().count();
+                let mut first_pos: Option<(usize, usize)> = None;
+                for row in start_row..=end_row {
+                    if let Some(pos) = find_word_in_line(&self.lines[row], first_var) {
+                        first_pos = Some((row, pos));
+                        break;
+                    }
+                }
+                if let Some((fr, fc)) = first_pos {
+                    self.selection_anchor = Some((fr, fc));
+                    self.cursor_row = fr;
+                    self.cursor_col = fc + var_len;
+                    // end_pos：从模板相对坐标算，基行偏移 start_row
+                    let rel_end = expanded.end_pos;
+                    let abs_end = (start_row + rel_end.0, rel_end.1);
+                    self.snippet = Some(SnippetSession {
+                        vars: tpl.vars.iter().map(|s| s.to_string()).collect(),
+                        current: 0,
+                        placeholder_start: (fr, fc),
+                        start_row,
+                        end_row,
+                        end_pos: abs_end,
+                        is_rename: false,
+                        original_lines: None,
+                    });
+                } else {
+                    // 找不到 var，跳到 end_pos 并结束
+                    let rel_end = expanded.end_pos;
+                    self.cursor_row = start_row + rel_end.0;
+                    self.cursor_col = rel_end.1;
+                    self.selection_anchor = None;
+                }
+            } else {
+                // 无 var 的模板：直接落到 END
+                let rel_end = expanded.end_pos;
+                self.cursor_row = start_row + rel_end.0;
+                self.cursor_col = rel_end.1;
+                self.selection_anchor = None;
+            }
+
+            self.preferred_col = None;
+            self.modified = true;
+            self.completion.close();
+            return true;
+        }
+
+        // 普通单词补全
         self.lines[self.cursor_row] = format!("{}{}{}", before, word, after);
         self.cursor_col = start + word.chars().count();
         self.preferred_col = None;
         self.modified = true;
         self.completion.close();
+        true
+    }
+
+    // ===== 实时模板 / 重命名公共逻辑 =====
+
+    pub fn advance_snippet(&mut self) {
+        self.sync_snippet_var();
+        let Some(session) = self.snippet.as_mut() else { return };
+        session.current += 1;
+
+        if session.current >= session.vars.len() {
+            let end_pos = session.end_pos;
+            self.snippet = None;
+            self.cursor_row = end_pos.0;
+            self.cursor_col = end_pos.1;
+            self.selection_anchor = None;
+            return;
+        }
+
+        let next_var = session.vars[session.current].clone();
+        let start_row = session.start_row;
+        let end_row = session.end_row;
+        for row in start_row..=end_row {
+            if let Some(pos) = find_word_in_line(&self.lines[row], &next_var) {
+                self.selection_anchor = Some((row, pos));
+                self.cursor_row = row;
+                self.cursor_col = pos + next_var.chars().count();
+                if let Some(session) = self.snippet.as_mut() {
+                    session.placeholder_start = (row, pos);
+                }
+                return;
+            }
+        }
+        self.snippet = None;
         self.selection_anchor = None;
+    }
+
+    pub fn confirm_snippet(&mut self) {
+        self.sync_snippet_var();
+        self.snippet = None;
+        self.selection_anchor = None;
+    }
+
+    pub fn cancel_snippet(&mut self) {
+        let Some(session) = self.snippet.take() else { return };
+        if session.is_rename {
+            if let Some(lines) = session.original_lines {
+                self.lines = lines;
+            }
+            self.cursor_row = session.end_pos.0;
+            self.cursor_col = session.end_pos.1;
+        }
+        self.selection_anchor = None;
+    }
+
+    fn sync_snippet_var(&mut self) {
+        let Some(session) = self.snippet.as_ref() else { return };
+        let cur = session.current;
+        if cur >= session.vars.len() { return; }
+        let old_val = session.vars[cur].clone();
+        let (p_row, p_col) = session.placeholder_start;
+        let start_row = session.start_row;
+        let end_row = session.end_row;
+
+        if self.cursor_row != p_row { return; }
+        if self.cursor_col <= p_col { return; }
+
+        let new_val_len = self.cursor_col - p_col;
+        let new_val: String = self.lines[p_row].chars().skip(p_col).take(new_val_len).collect();
+        if new_val.is_empty() || new_val == old_val { return; }
+
+        let old_len = old_val.chars().count();
+        let new_len = new_val.chars().count();
+        let ph_end = p_col + new_len;
+
+        let mut matches: Vec<(usize, usize)> = Vec::new();
+        for row in start_row..=end_row {
+            let line = &self.lines[row];
+            let mut sf = 0usize;
+            while let Some(rel) = line[sf..].find(&old_val) {
+                let abs = sf + rel;
+                let cc = line[..abs].chars().count();
+                let prev = line[..abs].chars().last();
+                let after_b = abs + old_val.len();
+                let next = line[after_b..].chars().next();
+                let at_s = prev.map_or(true, |c| !c.is_alphanumeric() && c != '_');
+                let at_e = next.map_or(true, |c| !c.is_alphanumeric() && c != '_');
+                if at_s && at_e {
+                    let overlaps = row == p_row && cc + old_len > p_col && cc < ph_end;
+                    if !overlaps {
+                        matches.push((row, cc));
+                    }
+                }
+                sf = abs + old_val.len();
+                if sf >= line.len() { break; }
+            }
+        }
+
+        for (row, col) in matches.into_iter().rev() {
+            let b = self.char_to_byte(row, col);
+            let e = b + old_val.len();
+            self.lines[row].replace_range(b..e, &new_val);
+        }
+
+        if let Some(session) = self.snippet.as_mut() {
+            session.vars[cur] = new_val;
+        }
+        self.modified = true;
+    }
+
+    pub fn start_rename(&mut self) -> bool {
+        let row = self.cursor_row;
+        let col = self.cursor_col;
+        if row >= self.lines.len() { return false; }
+        let line = &self.lines[row];
+        let chars: Vec<char> = line.chars().collect();
+        if chars.is_empty() { return false; }
+
+        let is_ident = |ch: char| ch.is_alphanumeric() || ch == '_';
+        let mut start = col.min(chars.len().saturating_sub(1));
+        if !is_ident(chars[start]) {
+            if start > 0 && is_ident(chars[start - 1]) {
+                start -= 1;
+            } else { return false; }
+        }
+        while start > 0 && is_ident(chars[start - 1]) { start -= 1; }
+        let mut end = start;
+        while end < chars.len() && is_ident(chars[end]) { end += 1; }
+        let ident: String = chars[start..end].iter().collect();
+        if ident.is_empty() { return false; }
+
+        let mut first: Option<(usize, usize)> = None;
+        let mut last_row = 0usize;
+        for r in 0..self.lines.len() {
+            let mut sf = 0usize;
+            while let Some(p) = find_word_from(&self.lines[r], &ident, sf) {
+                if first.is_none() { first = Some((r, p)); }
+                last_row = r;
+                sf = p + ident.chars().count();
+            }
+        }
+
+        let Some((fr, fc)) = first else { return false; };
+        let original = self.lines.clone();
+        let cursor_backup = (self.cursor_row, self.cursor_col);
+
+        self.snippet = Some(SnippetSession {
+            vars: vec![ident.clone()],
+            current: 0,
+            placeholder_start: (fr, fc),
+            start_row: 0,
+            end_row: last_row,
+            end_pos: cursor_backup,
+            is_rename: true,
+            original_lines: Some(original),
+        });
+        self.selection_anchor = Some((fr, fc));
+        self.cursor_row = fr;
+        self.cursor_col = fc + ident.chars().count();
         true
     }
 
@@ -497,3 +831,29 @@ impl Editor {
         else if self.cursor_col >= self.scroll_x + view_w { self.scroll_x = self.cursor_col + 1 - view_w; }
     }
 }
+
+
+fn find_word_in_line(line: &str, word: &str) -> Option<usize> {
+    find_word_from(line, word, 0)
+}
+
+fn find_word_from(line: &str, word: &str, from_char: usize) -> Option<usize> {
+    let byte_start = line.char_indices().nth(from_char).map(|(i, _)| i).unwrap_or(line.len());
+    let mut sf = byte_start;
+    while let Some(rel) = line[sf..].find(word) {
+        let abs = sf + rel;
+        let cc = line[..abs].chars().count();
+        let prev = line[..abs].chars().last();
+        let after_b = abs + word.len();
+        let next = line[after_b..].chars().next();
+        let at_s = prev.map_or(true, |c| !c.is_alphanumeric() && c != '_');
+        let at_e = next.map_or(true, |c| !c.is_alphanumeric() && c != '_');
+        if at_s && at_e {
+            return Some(cc);
+        }
+        sf = abs + word.len();
+        if sf >= line.len() { break; }
+    }
+    None
+}
+

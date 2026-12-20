@@ -9,8 +9,8 @@ pub struct FileNode {
     pub is_dir: bool,
     pub depth: usize,
     pub expanded: bool,
-    pub is_last: bool,                  // 是否为当前目录下的最后一个节点
-    pub ancestor_is_last: Vec<bool>,    // 祖先节点是否为最后一个 (用于画竖线)
+    #[allow(dead_code)] pub is_last: bool,                  // 预留：画树形竖线
+    #[allow(dead_code)] pub ancestor_is_last: Vec<bool>,    // 预留：画树形竖线
 }
 
 pub struct FileTree {

@@ -4,10 +4,10 @@ pub struct RunEnv {
     pub is_ssh: bool,
     pub is_tty: bool,
     pub is_gui: bool,
-    pub is_termux: bool,
-    pub is_windows_terminal: bool,
-    pub is_touch_env: bool,
-    pub term: Option<String>,
+    #[allow(dead_code)] pub is_termux: bool,
+    #[allow(dead_code)] pub is_windows_terminal: bool,
+    #[allow(dead_code)] pub is_touch_env: bool,
+    #[allow(dead_code)] pub term: Option<String>,
 }
 
 impl RunEnv {
