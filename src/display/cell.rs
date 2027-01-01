@@ -35,6 +35,8 @@ pub struct StyleEntry {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum StyleColor {
+    Unset,
+
     Default,
 #[allow(dead_code)]
     Index(u8),
@@ -42,14 +44,17 @@ pub enum StyleColor {
 }
 
 impl StyleEntry {
-    pub const DEFAULT: StyleEntry = StyleEntry {
-        fg: StyleColor::Default,
-        bg: StyleColor::Default,
+    /// 未设置（= Cell::EMPTY 的样式，index 0）
+    pub const UNSET: StyleEntry = StyleEntry {
+        fg: StyleColor::Unset,
+        bg: StyleColor::Unset,
         bold: false,
         italic: false,
         underline: false,
         reverse: false,
     };
+    /// 兼容别名
+    pub const DEFAULT: StyleEntry = Self::UNSET;
 }
 
 impl StyleColor {

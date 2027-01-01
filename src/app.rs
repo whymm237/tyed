@@ -77,7 +77,7 @@ pub static CONTEXT_MENU_ITEMS: [crate::i18n::Msg; 8] = [
 
 pub const ACTIVITY_BAR_W: u16 = 5;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BottomTab {
     Console,
     Problems,

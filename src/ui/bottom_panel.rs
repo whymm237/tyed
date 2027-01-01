@@ -60,6 +60,16 @@ fn render_content(w: &mut CanvasWriter, app: &App, term_w: u16, top_y: u16, h: u
 }
 
 fn render_console(w: &mut CanvasWriter, app: &App, top_y: u16, term_w: u16, h: u16) {
+    // 【fix】Console 面板用终端默认背景（Default）铺满，和 PTY 输出的默认 bg 一致，
+    // 避免「有字黑底、空白深灰」的颜色不连续。StyleColor::Default 显式设成
+    // \x1b[49m，且 StyleEntry 与 UNSET 不同，所以能被 diff 检测到。
+    let default_bg = w.style(
+        crate::display::StyleColor::Default,
+        crate::display::StyleColor::Default,
+        false, false, false, false,
+    );
+    w.fill_rect(0, top_y, term_w, h, default_bg);
+
     if let Some(pty) = &app.pty {
         let screen = pty.parser.screen();
         for row in 0..h {

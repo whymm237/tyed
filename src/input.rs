@@ -7,8 +7,35 @@ use crossterm::event::{
 };
 use std::time::Instant;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Focus {
+    Editor,
+    Sidebar,
+    Bottom(BottomTab),
+}
+
+fn effective_focus(app: &App) -> Focus {
+    if app.bottom_open && app.focus_bottom {
+        Focus::Bottom(app.bottom_active_tab)
+    } else if !app.focus_bottom && app.sidebar_open && app.focus_sidebar {
+        Focus::Sidebar
+    } else {
+        Focus::Editor
+    }
+}
+
+/// 键盘事件主入口。只做分发，不包含具体处理逻辑。
+///
+/// 分发顺序（先匹配先执行）：
+/// 1. Ctrl+B 侧栏切换
+/// 2. Git Wizard modal（严格拦截，防止键盘落到编辑器）
+/// 3. Context menu / Input dialog / Confirm dialog
+/// 4. Ctrl 全局快捷键
+/// 5. Focus 分发：Editor / Sidebar / Bottom(tab)
 pub fn handle_key(app: &mut App, key: KeyEvent, term_w: u16, term_h: u16) {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+
+    // 1. Ctrl+B：切换侧栏
     if ctrl && key.code == KeyCode::Char('b') {
         app.sidebar_open = !app.sidebar_open;
         if !app.sidebar_open {
@@ -17,209 +44,229 @@ pub fn handle_key(app: &mut App, key: KeyEvent, term_w: u16, term_h: u16) {
         return;
     }
 
-    // 【新增】：向导模式优先拦截（模态行为，不看 focus_bottom）
+    // 2. Wizard modal：严格拦截
     if app.git.mode == crate::git_store::GitPanelMode::Wizard {
         handle_git_key(app, key, ctrl, term_w);
         return;
     }
 
+    // 3. Modal: 右键菜单
     if app.context_menu.is_some() {
-        let total = CONTEXT_MENU_ITEMS.len();
-        let mut exec_idx: Option<usize> = None;
-        let mut close = false;
-        {
-            let menu = app.context_menu.as_mut().unwrap();
-            match key.code {
-                KeyCode::Up => {
-                    menu.focus = if menu.focus == 0 { total - 1 } else { menu.focus - 1 };
-                }
-                KeyCode::Down | KeyCode::Tab => {
-                    menu.focus = (menu.focus + 1) % total;
-                }
-                KeyCode::Enter => { exec_idx = Some(menu.focus); }
-                _ => { close = true; }
-            }
-        }
-        if let Some(idx) = exec_idx {
-            app.execute_context_menu(idx);
-        } else if close {
-            app.context_menu = None;
-        }
+        handle_context_menu_key(app, key);
         return;
     }
 
+    // 4. Modal: 输入对话框
     if app.input_dialog.is_some() {
-        match key.code {
-            KeyCode::Enter => { app.dispatch_input_dialog(); }
-            KeyCode::Esc => { app.input_dialog = None; }
-            KeyCode::Char(c) => {
-                if let Some(dialog) = app.input_dialog.as_mut() {
-                    dialog.input.push(c);
-                }
-            }
-            KeyCode::Backspace => {
-                if let Some(dialog) = app.input_dialog.as_mut() {
-                    dialog.input.pop();
-                }
-            }
-            KeyCode::Tab => {
-                let current_input = app.input_dialog.as_ref().unwrap().input.clone();
-                let base_dir = app.input_dialog.as_ref().unwrap().base_dir.clone();
-                if let Some(completed) = app.complete_filename(&base_dir, &current_input) {
-                    if let Some(dialog) = app.input_dialog.as_mut() {
-                        dialog.input = completed;
-                    }
-                }
-            }
-            _ => {}
-        }
+        handle_input_dialog_key(app, key);
         return;
     }
 
+    // 5. Modal: 确认对话框
     if app.confirm_dialog.is_some() {
-        let dialog = app.confirm_dialog.as_mut().unwrap();
-        match key.code {
-            KeyCode::Left | KeyCode::Right | KeyCode::Tab => {
-                dialog.focus = if dialog.focus == 0 { 1 } else { 0 };
-            }
-            KeyCode::Enter => {
-                let dialog = app.confirm_dialog.take().unwrap();
-                if dialog.focus == 0 {
-                    match dialog.action {
-                        ConfirmAction::CloseTab(idx) => app.close_tab(idx),
-                        ConfirmAction::Quit => {
-                            app.should_quit = true;
-                        }
-                        ConfirmAction::Delete(path) => app.exec_delete(path),
-                        ConfirmAction::GitDelete(idx) => {
-                            app.git.delete_account(idx);
-                            app.show_toast(crate::i18n::GIT_TOAST_DELETED);
-                        }
-                    }
-                }
-            }
-            KeyCode::Esc => { app.confirm_dialog = None; }
-            _ => {}
-        }
+        handle_confirm_dialog_key(app, key);
         return;
     }
 
+    // 6. Ctrl 全局快捷键
     if ctrl {
-        match key.code {
-            KeyCode::Char('q') => app.request_quit(),
-            KeyCode::Char('n') => {
-                app.tabs.push(Editor::new());
-                app.active_tab = app.tabs.len() - 1;
-            }
-            KeyCode::Char('c') => {
-                if !app.tabs.is_empty() {
-                    if let Some(copied) = app.active_ed().copy_selection() {
-                        app.clipboard = copied;
-                        app.show_toast(crate::i18n::MSG_TOAST_COPIED);
-                    }
-                }
-            }
-            KeyCode::Char('v') => {
-                if !app.tabs.is_empty() {
-                    let txt = app.clipboard.clone();
-                    if !txt.is_empty() {
-                        app.active_ed_mut().paste_text(&txt);
-                    }
-                }
-            }
-            KeyCode::Char('j') => {
-                app.bottom_open = !app.bottom_open;
-                if app.bottom_open { 
-                    app.bottom_active_tab = BottomTab::Console; 
-                    if app.pty.is_none() {
-                        app.pty = Some(crate::pty_panel::PtyPanel::new(app.bottom_h.saturating_sub(1), term_w));
-                    }
-                    app.focus_bottom = true;
-                } else {
-                    app.focus_bottom = false;
-                }
-            }
-            KeyCode::Char('s') | KeyCode::Char('S') => {
-                if !app.tabs.is_empty() {
-                    let force_save_as = key.modifiers.contains(KeyModifiers::SHIFT)
-                        || matches!(key.code, KeyCode::Char('S'))
-                        || app.active_ed().path.is_none();
-                    if force_save_as {
-                        app.open_save_as_dialog();
-                    } else {
-                        match app.active_ed_mut().save() {
-                            Ok(()) => app.show_toast(crate::i18n::MSG_TOAST_SAVED),
-                            Err(e) => app.show_toast(crate::i18n::MSG_TOAST_FAILED_SAVE.replace("{}", e.to_string().as_str())),
-                        }
-                    }
-                }
-            }
-            KeyCode::Home => {
-                if !app.tabs.is_empty() {
-                    let view = calc_editor_view(app, term_w, term_h);
-                    let view_h = view.h as usize;
-                    let view_w = view.w.saturating_sub(get_gutter_width(app)) as usize;
-                    let ed = app.active_ed_mut();
-                    ed.move_file_start();
-                    ed.ensure_cursor_visible(view_h, view_w);
-                }
-                return;
-            }
-            KeyCode::End => {
-                if !app.tabs.is_empty() {
-                    let view = calc_editor_view(app, term_w, term_h);
-                    let view_h = view.h as usize;
-                    let view_w = view.w.saturating_sub(get_gutter_width(app)) as usize;
-                    let ed = app.active_ed_mut();
-                    ed.move_file_end();
-                    ed.ensure_cursor_visible(view_h, view_w);
-                }
-                return;
-            }
-            _ => {}
-        }
+        handle_ctrl_shortcut(app, key, term_w, term_h);
         return;
     }
 
-// ===== 底部面板键盘路由：Git / Settings / Console =====
-if app.bottom_open && app.focus_bottom {
-    match app.bottom_active_tab {
-        BottomTab::Git => {
-            handle_git_key(app, key, ctrl, term_w);
-            return;
+    // 7. Focus 分发
+    match effective_focus(app) {
+        Focus::Bottom(tab) => handle_bottom_key(app, tab, key, term_w, term_h),
+        Focus::Sidebar => handle_sidebar_key(app, key, term_h),
+        Focus::Editor => handle_editor_key(app, key, term_w, term_h),
+    }
+}
+
+fn handle_context_menu_key(app: &mut App, key: KeyEvent) {
+    let total = CONTEXT_MENU_ITEMS.len();
+    let mut exec_idx: Option<usize> = None;
+    let mut close = false;
+    {
+        let menu = app.context_menu.as_mut().unwrap();
+        match key.code {
+            KeyCode::Up => {
+                menu.focus = if menu.focus == 0 { total - 1 } else { menu.focus - 1 };
+            }
+            KeyCode::Down | KeyCode::Tab => {
+                menu.focus = (menu.focus + 1) % total;
+            }
+            KeyCode::Enter => { exec_idx = Some(menu.focus); }
+            _ => { close = true; }
         }
-        BottomTab::Settings => {
-            handle_settings(app, key, ctrl);
-            return;
+    }
+    if let Some(idx) = exec_idx {
+        app.execute_context_menu(idx);
+    } else if close {
+        app.context_menu = None;
+    }
+}
+
+fn handle_input_dialog_key(app: &mut App, key: KeyEvent) {
+    match key.code {
+        KeyCode::Enter => { app.dispatch_input_dialog(); }
+        KeyCode::Esc => { app.input_dialog = None; }
+        KeyCode::Char(c) => {
+            if let Some(dialog) = app.input_dialog.as_mut() {
+                dialog.input.push(c);
+            }
         }
-        BottomTab::Console => {
-            if key.code == KeyCode::Esc {
-                app.focus_bottom = false;
-                return;
+        KeyCode::Backspace => {
+            if let Some(dialog) = app.input_dialog.as_mut() {
+                dialog.input.pop();
             }
-            if key.code == KeyCode::PageUp {
-                if let Some(pty) = &mut app.pty { pty.scroll_up(10); }
-                return;
+        }
+        KeyCode::Tab => {
+            let current_input = app.input_dialog.as_ref().unwrap().input.clone();
+            let base_dir = app.input_dialog.as_ref().unwrap().base_dir.clone();
+            if let Some(completed) = app.complete_filename(&base_dir, &current_input) {
+                if let Some(dialog) = app.input_dialog.as_mut() {
+                    dialog.input = completed;
+                }
             }
-            if key.code == KeyCode::PageDown {
-                if let Some(pty) = &mut app.pty { pty.scroll_down(10); }
-                return;
-            }
-            if let Some(pty) = &mut app.pty {
-                pty.write_input(key);
-            }
-            return;
         }
         _ => {}
     }
 }
 
-// ===== 侧边栏焦点：键盘导航文件树 =====
-if !app.focus_bottom && app.sidebar_open && app.focus_sidebar {
-    handle_sidebar_key(app, key, term_h);
-    return;
+fn handle_confirm_dialog_key(app: &mut App, key: KeyEvent) {
+    let dialog = app.confirm_dialog.as_mut().unwrap();
+    match key.code {
+        KeyCode::Left | KeyCode::Right | KeyCode::Tab => {
+            dialog.focus = if dialog.focus == 0 { 1 } else { 0 };
+        }
+        KeyCode::Enter => {
+            let dialog = app.confirm_dialog.take().unwrap();
+            if dialog.focus == 0 {
+                match dialog.action {
+                    ConfirmAction::CloseTab(idx) => app.close_tab(idx),
+                    ConfirmAction::Quit => {
+                        app.should_quit = true;
+                    }
+                    ConfirmAction::Delete(path) => app.exec_delete(path),
+                    ConfirmAction::GitDelete(idx) => {
+                        app.git.delete_account(idx);
+                        app.show_toast(crate::i18n::GIT_TOAST_DELETED);
+                    }
+                }
+            }
+        }
+        KeyCode::Esc => { app.confirm_dialog = None; }
+        _ => {}
+    }
 }
 
+fn handle_ctrl_shortcut(app: &mut App, key: KeyEvent, term_w: u16, term_h: u16) {
+    match key.code {
+        KeyCode::Char('q') => app.request_quit(),
+        KeyCode::Char('n') => {
+            app.tabs.push(Editor::new());
+            app.active_tab = app.tabs.len() - 1;
+        }
+        KeyCode::Char('c') => {
+            if !app.tabs.is_empty() {
+                if let Some(copied) = app.active_ed().copy_selection() {
+                    app.clipboard = copied;
+                    app.show_toast(crate::i18n::MSG_TOAST_COPIED);
+                }
+            }
+        }
+        KeyCode::Char('v') => {
+            if !app.tabs.is_empty() {
+                let txt = app.clipboard.clone();
+                if !txt.is_empty() {
+                    app.active_ed_mut().paste_text(&txt);
+                }
+            }
+        }
+        KeyCode::Char('j') => {
+            app.bottom_open = !app.bottom_open;
+            if app.bottom_open {
+                app.bottom_active_tab = BottomTab::Console;
+                if app.pty.is_none() {
+                    app.pty = Some(crate::pty_panel::PtyPanel::new(app.bottom_h.saturating_sub(1), term_w));
+                }
+                app.focus_bottom = true;
+            } else {
+                app.focus_bottom = false;
+            }
+        }
+        KeyCode::Char('s') | KeyCode::Char('S') => {
+            if !app.tabs.is_empty() {
+                let force_save_as = key.modifiers.contains(KeyModifiers::SHIFT)
+                    || matches!(key.code, KeyCode::Char('S'))
+                    || app.active_ed().path.is_none();
+                if force_save_as {
+                    app.open_save_as_dialog();
+                } else {
+                    match app.active_ed_mut().save() {
+                        Ok(()) => app.show_toast(crate::i18n::MSG_TOAST_SAVED),
+                        Err(e) => app.show_toast(
+                            crate::i18n::MSG_TOAST_FAILED_SAVE
+                                .replace("{}", e.to_string().as_str()),
+                        ),
+                    }
+                }
+            }
+        }
+        KeyCode::Home => {
+            if !app.tabs.is_empty() {
+                let view = calc_editor_view(app, term_w, term_h);
+                let view_h = view.h as usize;
+                let view_w = view.w.saturating_sub(get_gutter_width(app)) as usize;
+                let ed = app.active_ed_mut();
+                ed.move_file_start();
+                ed.ensure_cursor_visible(view_h, view_w);
+            }
+        }
+        KeyCode::End => {
+            if !app.tabs.is_empty() {
+                let view = calc_editor_view(app, term_w, term_h);
+                let view_h = view.h as usize;
+                let view_w = view.w.saturating_sub(get_gutter_width(app)) as usize;
+                let ed = app.active_ed_mut();
+                ed.move_file_end();
+                ed.ensure_cursor_visible(view_h, view_w);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn handle_bottom_key(app: &mut App, tab: BottomTab, key: KeyEvent, term_w: u16, term_h: u16) {
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    match tab {
+        BottomTab::Git => handle_git_key(app, key, ctrl, term_w),
+        BottomTab::Settings => handle_settings(app, key, ctrl),
+        BottomTab::Console => handle_console_key(app, key),
+        _ => {}
+    }
+    let _ = term_h;
+}
+
+fn handle_console_key(app: &mut App, key: KeyEvent) {
+    if key.code == KeyCode::Esc {
+        app.focus_bottom = false;
+        return;
+    }
+    if key.code == KeyCode::PageUp {
+        if let Some(pty) = &mut app.pty { pty.scroll_up(10); }
+        return;
+    }
+    if key.code == KeyCode::PageDown {
+        if let Some(pty) = &mut app.pty { pty.scroll_down(10); }
+        return;
+    }
+    if let Some(pty) = &mut app.pty {
+        pty.write_input(key);
+    }
+}
+
+fn handle_editor_key(app: &mut App, key: KeyEvent, term_w: u16, term_h: u16) {
     if app.tabs.is_empty() {
         if key.code == KeyCode::Char('n') {
             app.tabs.push(Editor::new());
@@ -239,7 +286,6 @@ if !app.focus_bottom && app.sidebar_open && app.focus_sidebar {
         }
     }
 
-    // 【实时模板 / 重命名】：Tab 下一个变量，Enter 确认，Esc 取消
     if app.active_ed().snippet.is_some() {
         match key.code {
             KeyCode::Tab => { app.active_ed_mut().advance_snippet(); return; }
@@ -257,7 +303,6 @@ if !app.focus_bottom && app.sidebar_open && app.focus_sidebar {
         }
     }
 
-    // 【重命名】：F2
     if key.code == KeyCode::F(2) {
         if !app.tabs.is_empty() {
             app.active_ed_mut().start_rename();

@@ -14,7 +14,7 @@ impl StyleTable {
             ansi: Vec::new(),
             lookup: HashMap::new(),
         };
-        t.intern(StyleEntry::DEFAULT);
+        t.intern(StyleEntry::UNSET);
         t
     }
 
@@ -39,10 +39,17 @@ impl StyleTable {
 }
 
 fn compile_sgr(e: &StyleEntry) -> String {
-    let mut parts: Vec<String> = Vec::with_capacity(4);
+    // 全 Unset 且无属性 → 纯 reset（EMPTY cell 用）
+    let is_unset = matches!(e.fg, StyleColor::Unset)
+        && matches!(e.bg, StyleColor::Unset)
+        && !e.bold && !e.italic && !e.underline && !e.reverse;
+    if is_unset {
+        return "\x1b[0m".to_string();
+    }
+    let mut parts: Vec<String> = Vec::with_capacity(6);
     parts.push("0".to_string());
     match e.fg {
-        StyleColor::Default => {}
+        StyleColor::Unset | StyleColor::Default => parts.push("39".to_string()),
         StyleColor::Index(i) => {
             if i < 8 { parts.push((30 + i).to_string()); }
             else if i < 16 { parts.push((90 + i - 8).to_string()); }
@@ -51,7 +58,7 @@ fn compile_sgr(e: &StyleEntry) -> String {
         StyleColor::Rgb(r, g, b) => parts.push(format!("38;2;{};{};{}", r, g, b)),
     }
     match e.bg {
-        StyleColor::Default => {}
+        StyleColor::Unset | StyleColor::Default => parts.push("49".to_string()),
         StyleColor::Index(i) => {
             if i < 8 { parts.push((40 + i).to_string()); }
             else if i < 16 { parts.push((100 + i - 8).to_string()); }
