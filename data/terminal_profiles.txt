@@ -1,0 +1,8 @@
+# Terminal capability profiles.
+# format: name : wide_chars color_depth
+#   wide_chars : wide | narrow
+#   color_depth: none | ansi16 | ansi256 | truecolor
+
+full  : wide   truecolor
+ascii : narrow ansi16
+dumb  : narrow none

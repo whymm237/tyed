@@ -1,0 +1,182 @@
+# tyed i18n source (English). edit → cargo build → data/i18n.bin + i18n_ids.rs
+# escapes: \n \t \r \\ \" \xNN
+
+[msg]
+app_name = TYED
+app_tagline = A Terminal Editor by Rust
+app_new_file_hint = Press Ctrl+N to create a new file
+untitled = Untitled
+
+sidebar_collapse = [-]
+sidebar_expand = ▶\x20
+sidebar_dir_open = ▼\x20
+sidebar_dir_closed = ▶\x20
+
+bottom_drag_hint = \x20[ = ]\x20
+bottom_no_terminal = Terminal is not initialized.
+bottom_no_problems = No problems have been detected in the workspace.
+bottom_output_idle = [Output] Task runner is idle.
+
+topbar_left = \x20\x20>_< \x20
+topbar_right = \x20\x20
+topbar_close = \x20X\x20
+
+msg_dir = Directory
+msg_file = File
+msg_dir_lc = dir
+msg_file_lc = file
+
+toast_dir_created = Directory created! 📁
+toast_file_created = File created! 📄
+toast_saved = Saved! ✅
+toast_deleted = Deleted! 🗑️
+toast_renamed = Renamed! ✅
+toast_moved = Moved! ✅
+toast_pasted_moved = Pasted (moved)! ✅
+toast_pasted_copied = Pasted (copied)! ✅
+toast_copied = Copied to clipboard
+toast_cut = Cut to clipboard
+toast_already_exists = {} already exists!
+toast_already_exists_here = '{}' already exists here!
+toast_failed_create = Failed to create {}!
+toast_failed_save = Save failed: {}
+toast_failed_rename = Rename failed: {}
+toast_failed_move = Move failed: {}
+toast_failed_delete = Delete failed: {}
+toast_failed_paste = Paste failed: {}
+toast_empty_filename = Filename cannot be empty
+toast_path_is_dir = Cannot save: path is a directory!
+toast_no_parent_dir = Cannot save: parent directory does not exist!
+toast_no_parent = Cannot rename: no parent
+toast_bad_name = Name cannot contain path separators
+toast_parent_missing = Parent directory does not exist
+toast_empty_clipboard = File clipboard is empty
+toast_invalid_clipboard = Invalid clipboard
+toast_same_path = Source and destination are the same
+toast_setting_applied = {} = {}
+toast_invalid_value = Invalid: {}
+
+confirm_file_unsaved = File '{}' has unsaved changes. Discard?
+confirm_multi_unsaved = Some files have unsaved changes. Quit anyway?
+confirm_delete_dir = Delete directory '{}' and all its contents?
+confirm_delete_file = Delete file '{}'?
+confirm_btn_discard = [ Confirm ]
+confirm_btn_cancel = [ Cancel ]
+
+ctx_new_file = New File
+ctx_new_folder = New Folder
+ctx_rename = Rename
+ctx_delete = Delete
+ctx_cut = Cut
+ctx_copy = Copy
+ctx_paste = Paste
+ctx_move = Move
+
+dlg_save_as = Save As
+dlg_create_file = Create New File
+dlg_create_folder = Create New Folder
+dlg_rename = Rename '{}'
+dlg_move = Move '{}' to
+
+set_tab_width = Tab Width
+set_auto_indent = Auto Indent
+set_auto_pair = Auto Pair
+set_line_numbers = Line Numbers
+set_toast_ms = Toast Duration
+set_language = Language
+set_on = ON
+set_off = OFF
+set_spaces = {} spaces
+set_ms = {} ms
+set_lang_en = English
+set_lang_zh = 中文 (Chinese)
+set_category_editor = Editor
+set_category_interface = Interface
+set_category_appearance = Appearance
+set_theme = Theme
+set_edit_theme = Edit Theme...
+set_edit_theme_hint = Enter to open
+theme_dark = Dark
+theme_light = Light
+theme_solarized_dark = Solarized Dark
+theme_gruvbox = Gruvbox
+theme_custom = Custom
+
+err_empty = empty
+err_int = expected integer
+err_range = must be {}..{}
+err_bool = expected true/false, got '{}'
+err_no_unicode = Chinese requires a UTF-8 / wide-char terminal
+
+snip_fori_py = for {i} in range({n}):\n    {END}
+snip_foreach_py = for {item} in {items}:\n    {END}
+snip_main_py = if __name__ == \"__main__\":\n    {END}
+snip_fori_java = for (int {i} = 0; {i} < {n}; {i}++) {\n    {END}\n}
+snip_foreach_java = for (var {item} : {items}) {\n    {END}\n}
+snip_sout_java = System.out.println({END});
+snip_psvm_java = public static void main(String[] args) {\n    {END}\n}
+
+env_os_windows = Windows
+env_os_macos = macOS
+env_os_linux = Linux
+env_os_unknown = Unknown
+env_ssh = SSH
+env_local = Local
+env_mode_tty = TTY
+env_mode_gui = GUI
+env_mode_term = Term
+env_sep = \x20|\x20
+
+[panel]
+console = Console
+problems = Problems
+settings = Settings
+git = Git
+debug = Debug
+plugins = Plugins
+pipinstall = pip install
+
+[panel_body]
+not_implemented = This panel is not implemented yet.
+
+[ctl]
+esc = \x1b
+up = \x1b[A
+down = \x1b[B
+right = \x1b[C
+left = \x1b[D
+home = \x1b[H
+end = \x1b[F
+delete = \x1b[3~
+mouse_up = \x1b[<64;20;10M
+mouse_down = \x1b[<65;20;10M
+
+
+[git]
+title = Git Accounts
+hint_list = n New | Enter Edit | d Delete | Space Activate | Esc Close
+hint_form = Enter Edit/Next | Space Toggle | Ctrl+S Save | Esc Cancel
+empty = No git accounts yet. Press 'n' to add one.
+field_name = Account Name
+field_host = Host
+field_user = Username
+field_email = Email
+field_auth = Auth Type
+field_secret = Secret (SSH Key / Token)
+auth_ssh = SSH Key
+auth_token = Personal Token
+toast_saved = Git account saved!
+toast_deleted = Git account deleted!
+toast_activated = Git account activated
+toast_crypt_fail = Failed to decrypt git vault (machine changed?)
+toast_need_name = Account name cannot be empty
+
+confirm_delete = Delete Git account '{}'?
+[git_btn]
+back = Back
+next = Next
+cancel = Cancel
+new = New
+edit = Edit
+delete = Delete
+activate = Activate

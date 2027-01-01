@@ -1,0 +1,94 @@
+[ui]
+bg = black
+fg = #f8f8f2
+gutter_bg = reset
+gutter_fg = darkgray
+selection_bg = #325096
+indent_guide_fg = #3c3c46
+
+[ui.welcome]
+title_fg = cyan
+sub_fg = darkgray
+hint_fg = green
+
+[ui.sidebar]
+bg = #141419
+collapsed_bg = #141419
+button_fg = green
+button_bg = #2d2d37
+selected_bg = #264f78
+selected_fg = white
+dir_fg = #ffd700
+file_fg = grey
+
+[ui.topbar]
+bg = black
+title_fg = cyan
+close_bg = red
+close_fg = black
+
+[ui.bottom]
+bg = #1e1e23
+active_tab_bg = #2d2d37
+active_tab_fg = white
+inactive_tab_bg = #1e1e23
+inactive_tab_fg = darkgray
+hint_fg = darkgray
+
+[ui.toast]
+bg = #2d374b
+fg = white
+
+[ui.confirm]
+bg = #321e28
+fg = white
+yes_bg = #c83c3c
+yes_bg_inactive = #503c3c
+no_bg = #3cc83c
+no_bg_inactive = #3c503c
+
+[ui.dialog]
+bg = #1e283c
+fg = white
+title_fg = yellow
+prompt_fg = green
+input_fg = white
+
+[ui.menu]
+bg = #232328
+fg = grey
+focused_fg = #ffc864
+focused_bg = #3c3c46
+
+[ui.completion]
+bg = #1e283c
+fg = white
+selected_bg = #3c6496
+detail_fg = darkgray
+
+[ui.activity_bar]
+bg = #141419
+fg = grey
+active_fg = white
+active_bg = #264f78
+settings_fg = #8be9fd
+git_fg = #ffb86c
+debug_fg = #ff5555
+problems_fg = #ffd700
+plugins_fg = #bd93f9
+pipinstall_fg = #ff79c6
+console_fg = #50fa7b
+
+[syntax]
+keyword = #ff79c6
+constant = #ff79c6
+string = #e6db74
+number = #ffb86c
+comment = darkgray
+type = #ffd700
+function = #8be9fd
+variable = #f8f8f2
+decorator = #50fa7b
+special = #ff5555
+format_var = #ffb86c
+punct = reset

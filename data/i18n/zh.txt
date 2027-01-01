@@ -1,0 +1,182 @@
+# tyed i18n source (简体中文). 仅用于 UTF-8 / 宽字符终端
+# escapes: \n \t \r \\ \" \xNN
+
+[msg]
+app_name = TYED
+app_tagline = Rust 终端编辑器
+app_new_file_hint = 按 Ctrl+N 新建文件
+untitled = 未命名
+
+sidebar_collapse = [-]
+sidebar_expand = ▶\x20
+sidebar_dir_open = ▼\x20
+sidebar_dir_closed = ▶\x20
+
+bottom_drag_hint = \x20[ = ]\x20
+bottom_no_terminal = 终端尚未初始化。
+bottom_no_problems = 工作区未检测到问题。
+bottom_output_idle = [输出] 任务运行器空闲。
+
+topbar_left = \x20\x20>_< \x20
+topbar_right = \x20\x20
+topbar_close = \x20X\x20
+
+msg_dir = 文件夹
+msg_file = 文件
+msg_dir_lc = 文件夹
+msg_file_lc = 文件
+
+toast_dir_created = 文件夹已创建！📁
+toast_file_created = 文件已创建！📄
+toast_saved = 已保存！✅
+toast_deleted = 已删除！🗑️
+toast_renamed = 已重命名！✅
+toast_moved = 已移动！✅
+toast_pasted_moved = 已粘贴（移动）！✅
+toast_pasted_copied = 已粘贴（复制）！✅
+toast_copied = 已复制到剪贴板
+toast_cut = 已剪切到剪贴板
+toast_already_exists = {} 已存在！
+toast_already_exists_here = 此处已存在 '{}'！
+toast_failed_create = 创建 {} 失败！
+toast_failed_save = 保存失败：{}
+toast_failed_rename = 重命名失败：{}
+toast_failed_move = 移动失败：{}
+toast_failed_delete = 删除失败：{}
+toast_failed_paste = 粘贴失败：{}
+toast_empty_filename = 文件名不能为空
+toast_path_is_dir = 无法保存：路径是文件夹！
+toast_no_parent_dir = 无法保存：上级文件夹不存在！
+toast_no_parent = 无法重命名：没有上级
+toast_bad_name = 名称不能包含路径分隔符
+toast_parent_missing = 上级文件夹不存在
+toast_empty_clipboard = 文件剪贴板为空
+toast_invalid_clipboard = 剪贴板无效
+toast_same_path = 源和目标是同一个路径
+toast_setting_applied = {} = {}
+toast_invalid_value = 无效：{}
+
+confirm_file_unsaved = 文件 '{}' 有未保存的修改，放弃？
+confirm_multi_unsaved = 有文件未保存，仍要退出？
+confirm_delete_dir = 删除文件夹 '{}' 及其全部内容？
+confirm_delete_file = 删除文件 '{}'？
+confirm_btn_discard = [ 确定 ]
+confirm_btn_cancel = [ 取消 ]
+
+ctx_new_file = 新建文件
+ctx_new_folder = 新建文件夹
+ctx_rename = 重命名
+ctx_delete = 删除
+ctx_cut = 剪切
+ctx_copy = 复制
+ctx_paste = 粘贴
+ctx_move = 移动
+
+dlg_save_as = 另存为
+dlg_create_file = 新建文件
+dlg_create_folder = 新建文件夹
+dlg_rename = 重命名 '{}'
+dlg_move = 移动 '{}' 到
+
+set_tab_width = 制表符宽度
+set_auto_indent = 自动缩进
+set_auto_pair = 自动配对括号
+set_line_numbers = 显示行号
+set_toast_ms = 提示持续时长
+set_language = 语言
+set_on = 开
+set_off = 关
+set_spaces = {} 空格
+set_ms = {} 毫秒
+set_lang_en = English
+set_lang_zh = 中文
+set_category_editor = 编辑器
+set_category_interface = 界面
+set_category_appearance = 外观
+set_theme = 主题
+set_edit_theme = 编辑主题...
+set_edit_theme_hint = 按 Enter 打开
+theme_dark = 暗色
+theme_light = 亮色
+theme_solarized_dark = Solarized 暗色
+theme_gruvbox = Gruvbox
+theme_custom = 自定义
+
+err_empty = 不能为空
+err_int = 请输入整数
+err_range = 范围必须是 {}..{}
+err_bool = 请输入 true/false，得到 '{}'
+err_no_unicode = 中文需要 UTF-8 / 宽字符终端
+
+snip_fori_py = for {i} in range({n}):\n    {END}
+snip_foreach_py = for {item} in {items}:\n    {END}
+snip_main_py = if __name__ == \"__main__\":\n    {END}
+snip_fori_java = for (int {i} = 0; {i} < {n}; {i}++) {\n    {END}\n}
+snip_foreach_java = for (var {item} : {items}) {\n    {END}\n}
+snip_sout_java = System.out.println({END});
+snip_psvm_java = public static void main(String[] args) {\n    {END}\n}
+
+env_os_windows = Windows
+env_os_macos = macOS
+env_os_linux = Linux
+env_os_unknown = Unknown
+env_ssh = SSH
+env_local = 本地
+env_mode_tty = TTY
+env_mode_gui = 图形界面
+env_mode_term = 终端
+env_sep = \x20|\x20
+
+[panel]
+console = 控制台
+problems = 问题
+settings = 设置
+git = Git
+debug = 调试
+plugins = 插件
+pipinstall = pip 安装
+
+[panel_body]
+not_implemented = 此面板尚未实现。
+
+[ctl]
+esc = \x1b
+up = \x1b[A
+down = \x1b[B
+right = \x1b[C
+left = \x1b[D
+home = \x1b[H
+end = \x1b[F
+delete = \x1b[3~
+mouse_up = \x1b[<64;20;10M
+mouse_down = \x1b[<65;20;10M
+
+
+[git]
+title = Git 账号
+hint_list = n 新建 | Enter 编辑 | d 删除 | Space 激活 | Esc 关闭
+hint_form = Enter 编辑/下一项 | Space 切换 | Ctrl+S 保存 | Esc 取消
+empty = 暂无 Git 账号，按 'n' 新建
+field_name = 账号名称
+field_host = 主机
+field_user = 用户名
+field_email = 邮箱
+field_auth = 认证方式
+field_secret = 密钥 (SSH Key / Token)
+auth_ssh = SSH 密钥
+auth_token = 个人令牌
+toast_saved = Git 账号已保存！
+toast_deleted = Git 账号已删除！
+toast_activated = 已切换激活账号
+toast_crypt_fail = Git 密钥库解密失败（设备环境变更？）
+toast_need_name = 账号名称不能为空
+
+confirm_delete = 删除 Git 账号 '{}'？
+[git_btn]
+back = 上一步
+next = 下一步
+cancel = 取消
+new = 新建
+edit = 编辑
+delete = 删除
+activate = 激活

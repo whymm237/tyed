@@ -1,0 +1,95 @@
+# tyed gruvbox theme
+[ui]
+bg = #1d2021
+fg = #ebdbb2
+gutter_bg = #282828
+gutter_fg = #7c6f64
+selection_bg = #504945
+indent_guide_fg = #3c3836
+
+[ui.welcome]
+title_fg = #83a598
+sub_fg = #928374
+hint_fg = #b8bb26
+
+[ui.sidebar]
+bg = #1d2021
+collapsed_bg = #1d2021
+button_fg = #b8bb26
+button_bg = #3c3836
+selected_bg = #3c3836
+selected_fg = #fbf1c7
+dir_fg = #fabd2f
+file_fg = #a89984
+
+[ui.topbar]
+bg = #282828
+title_fg = #83a598
+close_bg = #fb4934
+close_fg = #1d2021
+
+[ui.bottom]
+bg = #282828
+active_tab_bg = #3c3836
+active_tab_fg = #fbf1c7
+inactive_tab_bg = #1d2021
+inactive_tab_fg = #7c6f64
+hint_fg = #7c6f64
+
+[ui.toast]
+bg = #3c3836
+fg = #ebdbb2
+
+[ui.confirm]
+bg = #3c3836
+fg = #ebdbb2
+yes_bg = #fb4934
+yes_bg_inactive = #665c54
+no_bg = #b8bb26
+no_bg_inactive = #665c54
+
+[ui.dialog]
+bg = #282828
+fg = #ebdbb2
+title_fg = #fabd2f
+prompt_fg = #b8bb26
+input_fg = #ebdbb2
+
+[ui.menu]
+bg = #282828
+fg = #a89984
+focused_fg = #fabd2f
+focused_bg = #3c3836
+
+[ui.completion]
+bg = #282828
+fg = #ebdbb2
+selected_bg = #504945
+detail_fg = #7c6f64
+
+[ui.activity_bar]
+bg = #282828
+fg = #7c6f64
+active_fg = #fbf1c7
+active_bg = #504945
+settings_fg = #83a598
+git_fg = #fe8019
+debug_fg = #fb4934
+problems_fg = #fabd2f
+plugins_fg = #d3869b
+pipinstall_fg = #fe8019
+console_fg = #b8bb26
+
+[syntax]
+keyword = #fb4934
+constant = #d3869b
+string = #b8bb26
+number = #d3869b
+comment = #928374
+type = #fabd2f
+function = #8ec07c
+variable = #ebdbb2
+decorator = #fe8019
+special = #fb4934
+format_var = #fe8019
+punct = #a89984
