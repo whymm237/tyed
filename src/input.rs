@@ -1695,26 +1695,84 @@ pub fn handle_mouse_with_registry(
 ) -> bool {
     use crate::mouse::*;
 
-    // Modal 优先：dialog / menu 打开时，registry 的按钮不生效（走老的 handle_mouse）
+    // Modal 优先：dialog / menu 打开时，registry 的按钮不生效
     if app.confirm_dialog.is_some() || app.input_dialog.is_some() || app.context_menu.is_some() {
         return false;
     }
 
-    // 拖动状态进行中：让老的 handle_mouse 处理 drag
-    if app.dragging_v || app.dragging_h || app.dragging_settings {
+    // 【新】拖动状态处理（Termux 兼容）
+    // 老的 handle_mouse 只在 Drag(Left) 里处理拖动，但 Termux 触摸屏产生的是
+    // Moved / Scroll 而不是 Drag。这里接收所有"移动类"事件（Drag / Move），
+    // 直到 Up(Left) 才算拖动结束。
+    if app.dragging_h || app.dragging_v {
+        if ev.is_left_up() {
+            app.dragging_h = false;
+            app.dragging_v = false;
+        } else if matches!(ev.action, AppMouseAction::Drag(_) | AppMouseAction::Move) {
+            if app.dragging_h {
+                let new_h = term_h.saturating_sub(ev.y).clamp(3, term_h.saturating_sub(2));
+                if new_h != app.bottom_h {
+                    app.bottom_h = new_h;
+                    if let Some(pty) = &mut app.pty {
+                        pty.resize(
+                            new_h.saturating_sub(1),
+                            term_w.saturating_sub(crate::app::ACTIVITY_BAR_W),
+                        );
+                    }
+                }
+            } else if app.dragging_v {
+                let new_w = ev.x.clamp(15, term_w / 2);
+                if new_w != app.sidebar_w {
+                    app.sidebar_w = new_w;
+                }
+            }
+        }
+        return true;
+    }
+
+    // dragging_settings 让老的 handle_mouse 处理
+    if app.dragging_settings {
         return false;
     }
 
     // 查表
     match reg.hit(ev.x, ev.y) {
         Hit::Button(action) => {
+            // 【Termux 友好】Scroll 在 BottomDragHandle 上直接调高度
+            // 不需要先 Down 再 Drag（Termux 触摸屏不容易产生 Drag 事件）
+            if matches!(action, ButtonAction::BottomDragHandle) {
+                if ev.is_scroll_up() {
+                    let new_h = app.bottom_h.saturating_sub(2).max(3);
+                    if new_h != app.bottom_h {
+                        app.bottom_h = new_h;
+                        if let Some(pty) = &mut app.pty {
+                            pty.resize(
+                                new_h.saturating_sub(1),
+                                term_w.saturating_sub(crate::app::ACTIVITY_BAR_W),
+                            );
+                        }
+                    }
+                    return true;
+                }
+                if ev.is_scroll_down() {
+                    let new_h = (app.bottom_h + 2).min(term_h.saturating_sub(2));
+                    if new_h != app.bottom_h {
+                        app.bottom_h = new_h;
+                        if let Some(pty) = &mut app.pty {
+                            pty.resize(
+                                new_h.saturating_sub(1),
+                                term_w.saturating_sub(crate::app::ACTIVITY_BAR_W),
+                            );
+                        }
+                    }
+                    return true;
+                }
+            }
             if ev.is_left_down() || ev.is_right_down() {
                 return dispatch_button(app, action, ev, term_w, term_h);
             }
-            // scroll/up/drag 等：不拦截 → 让老的 handle_mouse 兜底
             false
         }
-        // 区域点击（editor text / tree area / console pty）：交给老的 handle_mouse
         Hit::Area(_) | Hit::None => false,
     }
 }
