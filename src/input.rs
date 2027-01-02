@@ -766,7 +766,7 @@ pub fn handle_mouse(app: &mut App, mouse: MouseEvent, term_w: u16, term_h: u16) 
                 let new_w = mx.clamp(15, term_w / 2);
                 if new_w != app.sidebar_w { app.sidebar_w = new_w; changed = true; }
             } else if app.dragging_h {
-                let new_h = term_h.saturating_sub(my).clamp(3, term_h / 2);
+                let new_h = term_h.saturating_sub(my).clamp(3, term_h.saturating_sub(2));
                 if new_h != app.bottom_h { 
                     app.bottom_h = new_h; 
                     if let Some(pty) = &mut app.pty {
