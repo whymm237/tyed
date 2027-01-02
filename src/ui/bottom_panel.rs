@@ -9,7 +9,7 @@ pub fn render(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16, bottom_
 
     // 标题栏整行 → drag handle（绝对坐标）
     reg.add_button(
-        crate::mouse::Rect::new(ab_w, by, term_w.saturating_sub(ab_w), 1),
+        crate::mouse::Rect::new(ab_w, by, term_w.saturating_sub(ab_w).saturating_sub(3), 1),
         crate::mouse::ButtonAction::BottomDragHandle,
     );
 
@@ -19,13 +19,13 @@ pub fn render(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16, bottom_
     let bg = s_pair(w, app.theme.ui_bottom_bg_color, app.theme.ui_bottom_bg_color);
     w.fill_rect(0, by, term_w, bottom_h, bg);
 
-    render_title(w, app, term_w, by);
+    render_title(w, app, term_w, by, reg);
     render_content(w, app, term_w, by + 1, bottom_h.saturating_sub(1));
 
     w.clear_x_offset();
 }
 
-fn render_title(w: &mut CanvasWriter, app: &App, term_w: u16, y: u16) {
+fn render_title(w: &mut CanvasWriter, app: &App, term_w: u16, y: u16, reg: &mut crate::mouse::MouseRegistry) {
     let title_fg = s_pair(w, app.theme.ui_bottom_active_tab_fg_color, app.theme.ui_bottom_bg_color);
     let panel_title = match app.bottom_active_tab {
         BottomTab::Console => crate::i18n::PANEL_CONSOLE.get(),
@@ -39,10 +39,15 @@ fn render_title(w: &mut CanvasWriter, app: &App, term_w: u16, y: u16) {
     w.put_str(0, y, panel_title, title_fg);
 
     let ab_w = crate::app::ACTIVITY_BAR_W;
-    if term_w > 6 + ab_w {
+    if term_w > 3 + ab_w {
         let hint = s_pair(w, app.theme.ui_bottom_hint_fg_color, app.theme.ui_bottom_bg_color);
-        // offset 后实际 x = ab_w + (term_w - 6 - ab_w) = term_w - 6
-        w.put_str(term_w - 6 - ab_w, y, crate::i18n::MSG_BOTTOM_DRAG_HINT.get(), hint);
+        // 相对 x：屏幕实际 x = ab_w + (term_w - 3 - ab_w) = term_w - 3，占 3 列
+        let rel_x = term_w - 3 - ab_w;
+        w.put_str(rel_x, y, crate::i18n::MSG_BOTTOM_CLOSE_BTN.get(), hint);
+        reg.add_button(
+            crate::mouse::Rect::new(term_w - 3, y, 3, 1),
+            crate::mouse::ButtonAction::BottomClose,
+        );
     }
 }
 

@@ -86,6 +86,7 @@ pub enum ButtonAction {
     SidebarExpand,
     SidebarRow(usize),
     BottomDragHandle,
+    BottomClose,
     // Reserved for next phase (Settings / Git buttons):
     #[allow(dead_code)] SettingsItemFocus(usize),
     #[allow(dead_code)] SettingsItemValue(usize),

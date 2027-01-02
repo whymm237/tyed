@@ -13,6 +13,7 @@ sidebar_dir_open = ▼\x20
 sidebar_dir_closed = ▶\x20
 
 bottom_drag_hint = \x20[ = ]\x20
+bottom_close_btn = [X]
 bottom_no_terminal = Terminal is not initialized.
 bottom_no_problems = No problems have been detected in the workspace.
 bottom_output_idle = [Output] Task runner is idle.

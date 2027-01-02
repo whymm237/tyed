@@ -13,6 +13,7 @@ sidebar_dir_open = ▼\x20
 sidebar_dir_closed = ▶\x20
 
 bottom_drag_hint = \x20[ = ]\x20
+bottom_close_btn = [X]
 bottom_no_terminal = 终端尚未初始化。
 bottom_no_problems = 工作区未检测到问题。
 bottom_output_idle = [输出] 任务运行器空闲。

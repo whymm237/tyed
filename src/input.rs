@@ -1796,6 +1796,11 @@ fn dispatch_button(
             app.focus_sidebar = false;
             true
         }
+        BA::BottomClose => {
+            app.bottom_open = false;
+            app.focus_bottom = false;
+            true
+        }
         // 未实现分发的按钮（Settings / Git / 其他）→ 走老的 handle_mouse
         _ => false,
     }
