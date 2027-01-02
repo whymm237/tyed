@@ -506,7 +506,7 @@ pub fn handle_mouse(app: &mut App, mouse: MouseEvent, term_w: u16, term_h: u16) 
 
             app.drag_start_time = None;
 
-            if app.bottom_open && my == bottom_boundary && mx >= term_w.saturating_sub(6) {
+            if app.bottom_open && my == bottom_boundary && mx >= ab {
                 app.dragging_h = true;
                 return true;
             }

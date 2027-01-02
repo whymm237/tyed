@@ -20,8 +20,8 @@ pub static ACTIVITY_ITEMS: &[ActivityItem] = &[
 pub const ACTIVITY_ITEM_H: u16 = 3;
 
 pub fn calc_start_y(total_h: u16) -> u16 {
-    let total_h = ACTIVITY_ITEMS.len() as u16 * ACTIVITY_ITEM_H;
-    total_h.saturating_sub(total_h - 1).max(1)
+    let items_h = ACTIVITY_ITEMS.len() as u16 * ACTIVITY_ITEM_H;
+    total_h.saturating_sub(items_h - 1).max(1)
 }
 
 fn icon_fg(tab: BottomTab, app: &App) -> crossterm::style::Color {
