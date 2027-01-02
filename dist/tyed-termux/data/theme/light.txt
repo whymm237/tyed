@@ -1,0 +1,95 @@
+# tyed light theme
+[ui]
+bg = #fafafa
+fg = #383a42
+gutter_bg = #f0f0f0
+gutter_fg = #9d9d9f
+selection_bg = #b4d5fe
+indent_guide_fg = #d0d0d0
+
+[ui.welcome]
+title_fg = #0184bc
+sub_fg = #9d9d9f
+hint_fg = #50a14f
+
+[ui.sidebar]
+bg = #f0f0f0
+collapsed_bg = #f0f0f0
+button_fg = #50a14f
+button_bg = #e0e0e0
+selected_bg = #d0e0f0
+selected_fg = #202020
+dir_fg = #c18401
+file_fg = #505050
+
+[ui.topbar]
+bg = #e0e0e0
+title_fg = #0184bc
+close_bg = #e05561
+close_fg = white
+
+[ui.bottom]
+bg = #f0f0f0
+active_tab_bg = #d0d0d0
+active_tab_fg = #202020
+inactive_tab_bg = #f0f0f0
+inactive_tab_fg = #9d9d9f
+hint_fg = #9d9d9f
+
+[ui.toast]
+bg = #505050
+fg = white
+
+[ui.confirm]
+bg = #ffd7d5
+fg = #202020
+yes_bg = #e05561
+yes_bg_inactive = #d0a0a0
+no_bg = #50a14f
+no_bg_inactive = #a0c0a0
+
+[ui.dialog]
+bg = #e5e5e6
+fg = #202020
+title_fg = #c18401
+prompt_fg = #50a14f
+input_fg = #202020
+
+[ui.menu]
+bg = #f5f5f5
+fg = #505050
+focused_fg = #c18401
+focused_bg = #e0e0e0
+
+[ui.completion]
+bg = #f0f0f0
+fg = #202020
+selected_bg = #b4d5fe
+detail_fg = #9d9d9f
+
+[ui.activity_bar]
+bg = #e8e8e8
+fg = #505050
+active_fg = #ffffff
+active_bg = #4078f2
+settings_fg = #0184bc
+git_fg = #c18401
+debug_fg = #e05561
+problems_fg = #c18401
+plugins_fg = #a626a4
+pipinstall_fg = #e05561
+console_fg = #50a14f
+
+[syntax]
+keyword = #a626a4
+constant = #986801
+string = #50a14f
+number = #986801
+comment = #a0a1a7
+type = #c18401
+function = #4078f2
+variable = #383a42
+decorator = #50a14f
+special = #e05561
+format_var = #986801
+punct = #383a42

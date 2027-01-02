@@ -5,12 +5,18 @@ use crate::ui::{pad_right, s_pair, truncate_width, width};
 pub fn render(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16, bottom_h: u16) {
     if !app.bottom_open || bottom_h == 0 { return; }
     let by = term_h.saturating_sub(bottom_h);
+    let ab_w = crate::app::ACTIVITY_BAR_W;
+
+    // 左侧让位给 activity bar（activity bar 优先级高于 bottom panel）
+    w.set_x_offset(ab_w);
 
     let bg = s_pair(w, app.theme.ui_bottom_bg_color, app.theme.ui_bottom_bg_color);
     w.fill_rect(0, by, term_w, bottom_h, bg);
 
     render_title(w, app, term_w, by);
     render_content(w, app, term_w, by + 1, bottom_h.saturating_sub(1));
+
+    w.clear_x_offset();
 }
 
 fn render_title(w: &mut CanvasWriter, app: &App, term_w: u16, y: u16) {
@@ -26,9 +32,11 @@ fn render_title(w: &mut CanvasWriter, app: &App, term_w: u16, y: u16) {
     };
     w.put_str(0, y, panel_title, title_fg);
 
-    if term_w > 6 {
+    let ab_w = crate::app::ACTIVITY_BAR_W;
+    if term_w > 6 + ab_w {
         let hint = s_pair(w, app.theme.ui_bottom_hint_fg_color, app.theme.ui_bottom_bg_color);
-        w.put_str(term_w - 6, y, crate::i18n::MSG_BOTTOM_DRAG_HINT.get(), hint);
+        // offset 后实际 x = ab_w + (term_w - 6 - ab_w) = term_w - 6
+        w.put_str(term_w - 6 - ab_w, y, crate::i18n::MSG_BOTTOM_DRAG_HINT.get(), hint);
     }
 }
 
@@ -60,12 +68,10 @@ fn render_content(w: &mut CanvasWriter, app: &App, term_w: u16, top_y: u16, h: u
 }
 
 fn render_console(w: &mut CanvasWriter, app: &App, top_y: u16, term_w: u16, h: u16) {
-    // 【fix】Console 面板用终端默认背景（Default）铺满，和 PTY 输出的默认 bg 一致，
-    // 避免「有字黑底、空白深灰」的颜色不连续。StyleColor::Default 显式设成
-    // \x1b[49m，且 StyleEntry 与 UNSET 不同，所以能被 diff 检测到。
+    // Console 面板用终端默认背景铺满（和 PTY 输出的默认 bg 一致）
     let default_bg = w.style(
-        crate::display::StyleColor::Default,
-        crate::display::StyleColor::Default,
+        StyleColor::Default,
+        StyleColor::Default,
         false, false, false, false,
     );
     w.fill_rect(0, top_y, term_w, h, default_bg);
@@ -74,18 +80,85 @@ fn render_console(w: &mut CanvasWriter, app: &App, top_y: u16, term_w: u16, h: u
         let screen = pty.parser.screen();
         for row in 0..h {
             let y = top_y + row;
-            for col in 0..term_w {
-                if let Some(cell) = screen.cell(row, col) {
-                    let contents = cell.contents();
-                    if contents.trim().is_empty() { continue; }
-                    let fg = StyleColor::from_vt100(cell.fgcolor());
-                    let bg = StyleColor::from_vt100(cell.bgcolor());
-                    let st = w.style(fg, bg, cell.bold(), false, false, false);
-                    w.put_str_clipped(col as u16, y, contents, st, term_w);
+            // style 缓存：相邻同 style 只 intern 一次
+            let mut last_key: Option<(StyleColor, StyleColor, bool)> = None;
+            let mut last_st: u16 = 0;
+
+            let mut col = 0u16;
+            while col < term_w {
+                let Some(cell) = screen.cell(row, col) else { col += 1; continue; };
+                let contents = cell.contents();
+                let fg = StyleColor::from_vt100(cell.fgcolor());
+                let bg = StyleColor::from_vt100(cell.bgcolor());
+                let bold = cell.bold();
+
+                // 样式是否默认（fg=Default, bg=Default, 无 bold）
+                let is_default_style = matches!(fg, StyleColor::Default)
+                    && matches!(bg, StyleColor::Default)
+                    && !bold;
+                // 内容是否纯空白
+                let is_blank = contents.trim().is_empty();
+
+                // 关键修复：只跳过「默认样式 + 空白」的 cell。
+                // 非默认样式的空格（比如内层 printf "\e[44m   \e[0m" 输出的蓝底空格）
+                // 必须画出来，否则显示不出 ANSI 背景色的继承效果。
+                if is_default_style && is_blank {
+                    col += 1;
+                    continue;
+                }
+
+                let key = (fg, bg, bold);
+                let st = if Some(key) == last_key {
+                    last_st
+                } else {
+                    let s = w.style(fg, bg, bold, false, false, false);
+                    last_key = Some(key);
+                    last_st = s;
+                    s
+                };
+
+                if is_blank {
+                    // 有样式但没内容 → 用空格画出这个 cell 的颜色
+                    w.put_char(col, y, ' ', st);
+                    col += 1;
+                } else {
+                    // 有内容 → 画（宽字符可能占 2 列）
+                    let char_w: u16 = contents.chars().map(|c|
+                        unicode_width::UnicodeWidthChar::width(c).unwrap_or(1).max(1) as u16
+                    ).sum();
+                    w.put_str_clipped(col, y, &contents, st, term_w);
+                    // 宽字符会占用后续的 continuation cell，跳过
+                    col += char_w.max(1);
                 }
             }
         }
-    } else {
+    
+            // 【新增】虚拟光标：Console 有焦点 + 不在 scrollback 时，在 PTY 光标位置画反色块
+            if app.focus_bottom
+                && app.bottom_active_tab == BottomTab::Console
+                && !pty.closed
+                && pty.scroll_offset == 0
+            {
+                let (crow, ccol) = screen.cursor_position();
+                if crow < h && ccol < term_w {
+                    let cursor_y = top_y + crow;
+                    let theme_bg = StyleColor::from_crossterm(app.theme.ui_bg_color);
+                    let theme_fg = StyleColor::from_crossterm(app.theme.ui_fg_color);
+                    let (fg, bg) = if let Some(cell) = screen.cell(crow, ccol) {
+                        match (StyleColor::from_vt100(cell.fgcolor()), StyleColor::from_vt100(cell.bgcolor())) {
+                            (StyleColor::Default, StyleColor::Default) => (theme_bg, theme_fg),
+                            (StyleColor::Default, b) => (b, theme_fg),
+                            (f, StyleColor::Default) => (theme_bg, f),
+                            (f, b) => (b, f),
+                        }
+                    } else {
+                        (theme_bg, theme_fg)
+                    };
+                    let cursor_st = w.style(fg, bg, false, false, false, false);
+                    w.put_char(ccol, cursor_y, ' ', cursor_st);
+                }
+            }
+} else {
         let st = s_pair(w, app.theme.ui_bottom_hint_fg_color, app.theme.ui_bottom_bg_color);
         w.put_str(2, top_y, crate::i18n::MSG_BOTTOM_NO_TERMINAL.get(), st);
     }

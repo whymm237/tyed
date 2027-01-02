@@ -1,0 +1,95 @@
+# tyed solarized dark theme
+[ui]
+bg = #002b36
+fg = #839496
+gutter_bg = #073642
+gutter_fg = #586e75
+selection_bg = #094e5c
+indent_guide_fg = #0a3c48
+
+[ui.welcome]
+title_fg = #268bd2
+sub_fg = #586e75
+hint_fg = #859900
+
+[ui.sidebar]
+bg = #002b36
+collapsed_bg = #002b36
+button_fg = #859900
+button_bg = #073642
+selected_bg = #073642
+selected_fg = #93a1a1
+dir_fg = #b58900
+file_fg = #657b83
+
+[ui.topbar]
+bg = #073642
+title_fg = #268bd2
+close_bg = #dc322f
+close_fg = #fdf6e3
+
+[ui.bottom]
+bg = #002b36
+active_tab_bg = #073642
+active_tab_fg = #93a1a1
+inactive_tab_bg = #002b36
+inactive_tab_fg = #586e75
+hint_fg = #586e75
+
+[ui.toast]
+bg = #073642
+fg = #93a1a1
+
+[ui.confirm]
+bg = #073642
+fg = #93a1a1
+yes_bg = #dc322f
+yes_bg_inactive = #586e75
+no_bg = #859900
+no_bg_inactive = #586e75
+
+[ui.dialog]
+bg = #073642
+fg = #93a1a1
+title_fg = #b58900
+prompt_fg = #859900
+input_fg = #93a1a1
+
+[ui.menu]
+bg = #073642
+fg = #839496
+focused_fg = #b58900
+focused_bg = #094e5c
+
+[ui.completion]
+bg = #073642
+fg = #93a1a1
+selected_bg = #094e5c
+detail_fg = #586e75
+
+[ui.activity_bar]
+bg = #073642
+fg = #586e75
+active_fg = #fdf6e3
+active_bg = #268bd2
+settings_fg = #268bd2
+git_fg = #cb4b16
+debug_fg = #dc322f
+problems_fg = #b58900
+plugins_fg = #6c71c4
+pipinstall_fg = #d33682
+console_fg = #859900
+
+[syntax]
+keyword = #859900
+constant = #d33682
+string = #2aa198
+number = #d33682
+comment = #586e75
+type = #b58900
+function = #268bd2
+variable = #839496
+decorator = #cb4b16
+special = #dc322f
+format_var = #cb4b16
+punct = #839496

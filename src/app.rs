@@ -219,7 +219,10 @@ impl App {
         self.focus_bottom = true;
         self.focus_sidebar = false;
         if tab == BottomTab::Console && self.pty.is_none() {
-            self.pty = Some(crate::pty_panel::PtyPanel::new(self.bottom_h.saturating_sub(1), term_w));
+            self.pty = Some(crate::pty_panel::PtyPanel::new(
+                self.bottom_h.saturating_sub(1),
+                term_w.saturating_sub(ACTIVITY_BAR_W),
+            ));
         }
         if tab == BottomTab::Settings {
             self.settings_mode = crate::settings::SettingsMode::List;

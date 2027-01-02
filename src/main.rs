@@ -89,6 +89,20 @@ fn main() -> io::Result<()> {
             display.resize(tw, th);
         }
 
+        // 【fix】：同步 PTY 尺寸（让内层应用收到 SIGWINCH）
+        // bottom 打开时 pty 尺寸跟随 (bottom_h - 1, tw)；
+        // bottom 关闭时不动 pty（内层看不到变化，不该收到 SIGWINCH）。
+        if app.bottom_open {
+            let desired_rows = app.bottom_h.saturating_sub(1).max(1);
+            // Console 只显示在 activity bar 右侧，PTY 宽度也相应减小
+            let desired_cols = tw.saturating_sub(crate::app::ACTIVITY_BAR_W);
+            if let Some(pty) = &mut app.pty {
+                if pty.rows != desired_rows || pty.cols != desired_cols {
+                    pty.resize(desired_rows, desired_cols);
+                }
+            }
+        }
+
         if let Some(pty) = &mut app.pty {
             pty.poll_output();
         }

@@ -1,4 +1,4 @@
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
 use std::sync::mpsc::{channel, Receiver};
@@ -151,6 +151,31 @@ impl PtyPanel {
             let _ = self.writer.write_all(seq);
             let _ = self.writer.flush();
         }
+    }
+
+    /// 转发鼠标事件给 PTY（内层应用启用鼠标追踪时用）。
+    /// col/row 是 PTY 面板内坐标（0-based），会转成 1-based 发给内层。
+    pub fn send_mouse_event(&mut self, kind: MouseEventKind, col: u16, row: u16) {
+        if self.closed { return; }
+        if self.parser.screen().mouse_protocol_mode() == vt100::MouseProtocolMode::None { return; }
+        let (btn_code, is_release) = match kind {
+            MouseEventKind::Down(MouseButton::Left) => (0u16, false),
+            MouseEventKind::Down(MouseButton::Middle) => (1, false),
+            MouseEventKind::Down(MouseButton::Right) => (2, false),
+            MouseEventKind::Up(_) => (3, true),
+            MouseEventKind::Drag(MouseButton::Left) => (32, false),
+            MouseEventKind::Drag(MouseButton::Middle) => (33, false),
+            MouseEventKind::Drag(MouseButton::Right) => (34, false),
+            MouseEventKind::Moved => (35, false),
+            MouseEventKind::ScrollUp => (64, false),
+            MouseEventKind::ScrollDown => (65, false),
+            MouseEventKind::ScrollLeft => (66, false),
+            MouseEventKind::ScrollRight => (67, false),
+        };
+        let suffix = if is_release { 'm' } else { 'M' };
+        let seq = format!("\x1b[<{};{};{}{}", btn_code, col + 1, row + 1, suffix);
+        let _ = self.writer.write_all(seq.as_bytes());
+        let _ = self.writer.flush();
     }
 
     pub fn scroll_up(&mut self, n: usize) {

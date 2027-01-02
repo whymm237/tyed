@@ -76,7 +76,7 @@ pub fn render_frame(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16) {
     bottom_panel::render(w, app, term_w, term_h, bh);
 
     // 5) activity bar
-    activity_bar::render(w, app, mid_h);
+    activity_bar::render(w, app, term_h.saturating_sub(1));
 
     // 6) top bar（最高优先级）
     top_bar::render(w, app, term_w);

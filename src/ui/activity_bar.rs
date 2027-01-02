@@ -19,9 +19,9 @@ pub static ACTIVITY_ITEMS: &[ActivityItem] = &[
 
 pub const ACTIVITY_ITEM_H: u16 = 3;
 
-pub fn calc_start_y(mid_h: u16) -> u16 {
+pub fn calc_start_y(total_h: u16) -> u16 {
     let total_h = ACTIVITY_ITEMS.len() as u16 * ACTIVITY_ITEM_H;
-    mid_h.saturating_sub(total_h - 1).max(1)
+    total_h.saturating_sub(total_h - 1).max(1)
 }
 
 fn icon_fg(tab: BottomTab, app: &App) -> crossterm::style::Color {
@@ -36,17 +36,17 @@ fn icon_fg(tab: BottomTab, app: &App) -> crossterm::style::Color {
     }
 }
 
-pub fn render(w: &mut CanvasWriter, app: &App, mid_h: u16) {
+pub fn render(w: &mut CanvasWriter, app: &App, total_h: u16) {
     let ab_w = crate::app::ACTIVITY_BAR_W;
     let bg = crate::ui::s_pair(w, app.theme.ui_activity_bar_bg_color, app.theme.ui_activity_bar_bg_color);
-    w.fill_rect(0, 1, ab_w, mid_h, bg);
+    w.fill_rect(0, 1, ab_w, total_h, bg);
 
     let is_windows = app.env.os == "Windows";
-    let start_y = calc_start_y(mid_h);
+    let start_y = calc_start_y(total_h);
 
     for (i, item) in ACTIVITY_ITEMS.iter().enumerate() {
         let item_y = start_y + i as u16 * ACTIVITY_ITEM_H;
-        if item_y + ACTIVITY_ITEM_H - 1 > mid_h && item_y > mid_h { break; }
+        if item_y + ACTIVITY_ITEM_H - 1 > total_h && item_y > total_h { break; }
         let is_active = app.bottom_open && app.bottom_active_tab == item.tab;
         let item_bg_color = if is_active { app.theme.ui_activity_bar_active_bg_color } else { app.theme.ui_activity_bar_bg_color };
         let item_fg_color = if is_active { app.theme.ui_activity_bar_active_fg_color } else { icon_fg(item.tab, app) };
@@ -58,7 +58,7 @@ pub fn render(w: &mut CanvasWriter, app: &App, mid_h: u16) {
 
         for dy in 0..ACTIVITY_ITEM_H {
             let y = item_y + dy;
-            if y < 1 || y > mid_h { continue; }
+            if y < 1 || y > total_h { continue; }
             if dy == 1 {
                 w.put_str(0, y, &disp, st);
             } else {

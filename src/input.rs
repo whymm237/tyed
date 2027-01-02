@@ -34,6 +34,30 @@ fn effective_focus(app: &App) -> Focus {
 /// 5. Focus 分发：Editor / Sidebar / Bottom(tab)
 pub fn handle_key(app: &mut App, key: KeyEvent, term_w: u16, term_h: u16) {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    let alt = key.modifiers.contains(KeyModifiers::ALT);
+
+    // 【新增】：Console 焦点 + PTY 活跃 → 键盘全透传给 PTY
+    //   Alt+Esc        退出 Console 焦点
+    //   Alt+PageUp/Dn  滚外层 PTY 历史
+    //   其余所有键（含 Ctrl+B/Q/J/S/N/C/V）都进 PTY，让内层应用完整交互
+    if app.bottom_open && app.focus_bottom && app.bottom_active_tab == BottomTab::Console && app.pty.is_some() {
+        if alt && key.code == KeyCode::Esc {
+            app.focus_bottom = false;
+            return;
+        }
+        if alt && matches!(key.code, KeyCode::PageUp) {
+            if let Some(pty) = &mut app.pty { pty.scroll_up(10); }
+            return;
+        }
+        if alt && matches!(key.code, KeyCode::PageDown) {
+            if let Some(pty) = &mut app.pty { pty.scroll_down(10); }
+            return;
+        }
+        if let Some(pty) = &mut app.pty {
+            pty.write_input(key);
+        }
+        return;
+    }
 
     // 1. Ctrl+B：切换侧栏
     if ctrl && key.code == KeyCode::Char('b') {
@@ -188,7 +212,10 @@ fn handle_ctrl_shortcut(app: &mut App, key: KeyEvent, term_w: u16, term_h: u16) 
             if app.bottom_open {
                 app.bottom_active_tab = BottomTab::Console;
                 if app.pty.is_none() {
-                    app.pty = Some(crate::pty_panel::PtyPanel::new(app.bottom_h.saturating_sub(1), term_w));
+                    app.pty = Some(crate::pty_panel::PtyPanel::new(
+                        app.bottom_h.saturating_sub(1),
+                        term_w.saturating_sub(crate::app::ACTIVITY_BAR_W),
+                    ));
                 }
                 app.focus_bottom = true;
             } else {
@@ -374,6 +401,24 @@ pub fn handle_mouse(app: &mut App, mouse: MouseEvent, term_w: u16, term_h: u16) 
     let view = calc_editor_view(app, term_w, term_h);
     let gw = get_gutter_width(app);
 
+    // 【新增】：Console 鼠标追踪活跃时，鼠标事件转发给 PTY
+    // （内层应用启用 mouse tracking 后，鼠标点击/拖动/滚轮都归内层处理）
+    if app.bottom_open && my >= bottom_boundary && app.bottom_active_tab == BottomTab::Console {
+        let tracking = app.pty.as_ref().map_or(false, |p| p.is_mouse_captured());
+        if tracking {
+            app.focus_bottom = true;
+            app.focus_sidebar = false;
+            if my > bottom_boundary {
+                if let Some(pty) = &mut app.pty {
+                    let pty_col = mx;
+                    let pty_row = my - bottom_boundary - 1;
+                    pty.send_mouse_event(mouse.kind, pty_col, pty_row);
+                }
+            }
+            return true;
+        }
+    }
+
     let mut changed = false;
 
     match mouse.kind {
@@ -416,9 +461,10 @@ pub fn handle_mouse(app: &mut App, mouse: MouseEvent, term_w: u16, term_h: u16) 
             }
 
             // 【活动栏点击】：每个图标占 3 行区块（上 1 + 图标 + 下 1）
-            if mx < ab && my >= 1 && my < bottom_boundary {
-                let act_mid_h = bottom_boundary.saturating_sub(1);
-                let start_y = crate::ui::activity_bar::calc_start_y(act_mid_h);
+            if mx < ab && my >= 1 && my < term_h {
+                // activity bar 优先级高于 bottom panel，一直到底部
+                let act_total_h = term_h.saturating_sub(1);
+                let start_y = crate::ui::activity_bar::calc_start_y(act_total_h);
                 let item_h = crate::ui::activity_bar::ACTIVITY_ITEM_H;
                 let count = ACTIVITY_ITEMS.len() as u16;
                 let total_h = count * item_h;
