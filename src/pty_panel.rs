@@ -30,6 +30,14 @@ impl PtyPanel {
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "bash".to_string());
         let mut cmd = CommandBuilder::new(shell);
         cmd.env("TERM", "xterm-256color");
+        // 【新增】嵌套检测：给这个 shell 的 TYED_DEPTH 加 1
+        // （外层 tyed 启动时没有 TYED_DEPTH，spawn 的 shell 得到 1；
+        //  如果用户在这个 shell 里再跑 tyed，就会检测到 TYED_DEPTH=1 → 拒绝）
+        let parent_depth: u32 = std::env::var("TYED_DEPTH")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        cmd.env("TYED_DEPTH", format!("{}", parent_depth + 1));
 
         let _child = pair.slave.spawn_command(cmd).expect("Failed to spawn shell");
         drop(pair.slave);

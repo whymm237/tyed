@@ -403,14 +403,14 @@ pub fn handle_mouse(app: &mut App, mouse: MouseEvent, term_w: u16, term_h: u16) 
 
     // 【新增】：Console 鼠标追踪活跃时，鼠标事件转发给 PTY
     // （内层应用启用 mouse tracking 后，鼠标点击/拖动/滚轮都归内层处理）
-    if app.bottom_open && my >= bottom_boundary && app.bottom_active_tab == BottomTab::Console {
+    if app.bottom_open && my >= bottom_boundary && app.bottom_active_tab == BottomTab::Console && mx >= ab {
         let tracking = app.pty.as_ref().map_or(false, |p| p.is_mouse_captured());
         if tracking {
             app.focus_bottom = true;
             app.focus_sidebar = false;
             if my > bottom_boundary {
                 if let Some(pty) = &mut app.pty {
-                    let pty_col = mx;
+                    let pty_col = mx.saturating_sub(ab);
                     let pty_row = my - bottom_boundary - 1;
                     pty.send_mouse_event(mouse.kind, pty_col, pty_row);
                 }
@@ -455,7 +455,7 @@ pub fn handle_mouse(app: &mut App, mouse: MouseEvent, term_w: u16, term_h: u16) 
         MouseEventKind::Down(MouseButton::Left) => {
             // 【新】：优先处理 Git 面板的按钮和行点击（绕开之前可能没打上的 patch）
             if app.bottom_open && app.bottom_active_tab == BottomTab::Git && my >= bottom_boundary {
-                if handle_git_mouse(app, mx, my, bottom_boundary) {
+                if handle_git_mouse(app, mx.saturating_sub(ab), my, bottom_boundary) {
                     return true;
                 }
             }
@@ -529,7 +529,7 @@ pub fn handle_mouse(app: &mut App, mouse: MouseEvent, term_w: u16, term_h: u16) 
                             if let Some(idx) = settings_visual_to_item(app, visual_row) {
                                 app.settings_focus = idx;
                                 ensure_settings_focus_visible(app);
-                                if mx >= 24 {
+                                if mx >= ab + 24 {
                                     if let Some(item) = crate::settings::SETTINGS_ITEMS.get(idx) {
                                         if item.is_command() {
                                             enter_theme_edit(app);
@@ -562,7 +562,7 @@ pub fn handle_mouse(app: &mut App, mouse: MouseEvent, term_w: u16, term_h: u16) 
                                 let target_row = editor.scroll_y + visual_row;
                                 if target_row < editor.lines.len() {
                                     let max_col = editor.line_char_len(target_row);
-                                    let target_col = (mx.saturating_sub(4) as usize).min(max_col);
+                                    let target_col = (mx.saturating_sub(ab + 4) as usize).min(max_col);
                                     editor.cursor_row = target_row;
                                     editor.cursor_col = target_col;
                                     editor.selection_anchor = Some((target_row, target_col));

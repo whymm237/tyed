@@ -49,6 +49,17 @@ impl Drop for RawTerminal {
 }
 
 fn main() -> io::Result<()> {
+
+    // 【新增】嵌套检测：如果在 tyed 的 Console PTY 里启动 tyed → 拒绝 + 整活
+    // （pty_panel.rs 会给 shell 的 TYED_DEPTH 加 1，所以外层 tyed 正常启动时
+    //  这个环境变量不存在；只有在内层 shell 里运行时才会被设置）
+    if let Ok(depth_str) = std::env::var("TYED_DEPTH") {
+        if std::env::var("TYED_FORCE_NEST").is_err() {
+            let depth: u32 = depth_str.parse().unwrap_or(1);
+            print_nesting_ban(depth);
+            return Ok(());
+        }
+    }
     // panic hook：先恢复终端再打印
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -153,4 +164,30 @@ fn main() -> io::Result<()> {
         if app.should_quit { break; }
     }
     Ok(())
+}
+
+
+fn print_nesting_ban(depth: u32) {
+    let quips: &[&str] = &[
+        "检测到俄罗斯套娃攻击，防御机制已启动。",
+        "tyed 不接受自恋，请勿自我指涉。",
+        "宇宙厌恶无穷递归，tyed 也是。",
+        "此界面禁止 tyed 入内，违者罚款 50 比特。",
+        "别套了，我的递归警告灯已经亮了。",
+        "先生，这里已经有一个 tyed 了。",
+        "无限递归：这不安全，也不优雅。",
+        "tyed 已拒绝运行：请先离开 tyed。",
+        "航天器不能自己发射自己。",
+        "冷静一点，你的编辑器已经在里面了。",
+        "别内卷了，外面还有一大片没有 tyed 的旷野。",
+        "有人在 meta 层面上踩了自己的脚。",
+    ];
+    let idx = (depth as usize * 7 + std::process::id() as usize) % quips.len();
+    println!();
+    println!("  ⚠ 检测到嵌套启动（递归深度 {}）— 已中止", depth);
+    println!("  {}", quips[idx]);
+    println!();
+    println!("  · 调试需要强制嵌套: TYED_FORCE_NEST=1 cargo run");
+    println!("  · 想回外层: 在 Console 焦点里按 Alt+Esc，再 Ctrl+Q 关闭外层");
+    println!();
 }

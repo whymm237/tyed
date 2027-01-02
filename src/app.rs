@@ -170,7 +170,7 @@ impl App {
         Self {
             should_quit: false,
             sidebar_w: 25,
-            bottom_h: 10,
+            bottom_h: 20,
             sidebar_open: true,
             bottom_open: false,
             dragging_v: false,

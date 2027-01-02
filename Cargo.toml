@@ -3,9 +3,13 @@ name = "tyed"
 version = "0.1.0"
 edition = "2021"
 default-run = "tyed"
-
 [dependencies]
 crossterm = "0.27"
 portable-pty = "0.8"
 vt100 = "0.16"
 unicode-width = "0.2"
+
+[patch.crates-io]
+serial-unix = { path = "vendor/serial-unix" }
+serial-core = { path = "vendor/serial-core" }
+termios = { path = "/data/data/com.termux/files/home/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/termios-0.2.2" }
