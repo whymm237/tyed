@@ -2,7 +2,7 @@ use crate::app::App;
 use crate::display::CanvasWriter;
 use crate::ui::{s_pair, width};
 
-pub fn render(w: &mut CanvasWriter, app: &App, term_w: u16) {
+pub fn render(w: &mut CanvasWriter, app: &App, term_w: u16, reg: &mut crate::mouse::MouseRegistry) {
     let pure_bg = s_pair(w, app.theme.ui_topbar_bg_color, app.theme.ui_topbar_bg_color);
     w.fill_rect(0, 0, term_w, 1, pure_bg);
 
@@ -20,6 +20,10 @@ pub fn render(w: &mut CanvasWriter, app: &App, term_w: u16) {
 
     if term_w > 3 {
         let close_st = s_pair(w, app.theme.ui_topbar_close_fg_color, app.theme.ui_topbar_close_bg_color);
+        reg.add_button(
+            crate::mouse::Rect::new(term_w - 3, 0, 3, 1),
+            crate::mouse::ButtonAction::TopBarClose,
+        );
         w.put_str(term_w - 3, 0, crate::i18n::MSG_TOPBAR_CLOSE.get(), close_st);
     }
 }

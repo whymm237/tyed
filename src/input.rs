@@ -1684,3 +1684,119 @@ fn inject_token(url: &str, user: &str, token: &str) -> String {
         format!("https://{}:{}@{}", u, token, rest)
     } else { url.to_string() }
 }
+
+
+pub fn handle_mouse_with_registry(
+    app: &mut App,
+    ev: crate::mouse::AppMouseEvent,
+    term_w: u16,
+    term_h: u16,
+    reg: &crate::mouse::MouseRegistry,
+) -> bool {
+    use crate::mouse::*;
+
+    // Modal 优先：dialog / menu 打开时，registry 的按钮不生效（走老的 handle_mouse）
+    if app.confirm_dialog.is_some() || app.input_dialog.is_some() || app.context_menu.is_some() {
+        return false;
+    }
+
+    // 拖动状态进行中：让老的 handle_mouse 处理 drag
+    if app.dragging_v || app.dragging_h || app.dragging_settings {
+        return false;
+    }
+
+    // 查表
+    match reg.hit(ev.x, ev.y) {
+        Hit::Button(action) => {
+            if ev.is_left_down() || ev.is_right_down() {
+                return dispatch_button(app, action, ev, term_w, term_h);
+            }
+            // scroll/up/drag 等：不拦截 → 让老的 handle_mouse 兜底
+            false
+        }
+        // 区域点击（editor text / tree area / console pty）：交给老的 handle_mouse
+        Hit::Area(_) | Hit::None => false,
+    }
+}
+
+fn dispatch_button(
+    app: &mut App,
+    action: crate::mouse::ButtonAction,
+    ev: crate::mouse::AppMouseEvent,
+    term_w: u16,
+    term_h: u16,
+) -> bool {
+    use crate::mouse::ButtonAction as BA;
+    let _ = (ev, term_h);
+    match action {
+        BA::ActivityTab(tab) => {
+            app.activate_bottom_tab(tab, term_w);
+            true
+        }
+        BA::TabSelect(idx) => {
+            if idx < app.tabs.len() {
+                app.active_tab = idx;
+                app.tabs[idx].render_cache.borrow_mut().clear();
+            }
+            true
+        }
+        BA::TabClose(idx) => {
+            app.request_close_tab(idx);
+            true
+        }
+        BA::TopBarClose => {
+            app.request_quit();
+            true
+        }
+        BA::SidebarCollapse => {
+            app.sidebar_open = false;
+            app.focus_sidebar = false;
+            true
+        }
+        BA::SidebarExpand => {
+            app.sidebar_open = true;
+            true
+        }
+        BA::SidebarRow(idx) => {
+            if let Some(node) = app.tree.items.get(idx).cloned() {
+                if node.is_dir {
+                    app.tree.selected = idx;
+                    app.tree.toggle_dir();
+                } else {
+                    let now = std::time::Instant::now();
+                    let is_double = app.last_click_idx == Some(idx)
+                        && app.last_click_time.map_or(false, |t| now.duration_since(t).as_millis() < 400);
+                    if is_double {
+                        if let Some(existing) = app.tabs.iter().position(|t| t.path.as_ref() == Some(&node.path)) {
+                            app.active_tab = existing;
+                            app.tabs[existing].render_cache.borrow_mut().clear();
+                        } else {
+                            let mut ed = Editor::new();
+                            if ed.load(node.path).is_ok() {
+                                app.tabs.push(ed);
+                                app.active_tab = app.tabs.len() - 1;
+                            }
+                        }
+                        app.last_click_idx = None;
+                    } else {
+                        app.tree.selected = idx;
+                        let bottom_h = if app.bottom_open { app.bottom_h } else { 0 };
+                        let mid_h = term_h.saturating_sub(1).saturating_sub(bottom_h);
+                        app.tree.ensure_selected_visible(mid_h.saturating_sub(2) as usize);
+                        app.last_click_time = Some(now);
+                        app.last_click_idx = Some(idx);
+                    }
+                }
+            }
+            true
+        }
+        BA::BottomDragHandle => {
+            app.dragging_h = true;
+            app.focus_bottom = true;
+            app.focus_sidebar = false;
+            true
+        }
+        // 未实现分发的按钮（Settings / Git / 其他）→ 走老的 handle_mouse
+        _ => false,
+    }
+}

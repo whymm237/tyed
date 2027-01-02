@@ -7,6 +7,7 @@ mod env;
 mod geometry;
 mod highlight;
 mod i18n;
+mod mouse;
 mod input;
 mod pty_panel;
 mod settings;
@@ -93,6 +94,7 @@ fn main() -> io::Result<()> {
 
     let (tw0, th0) = terminal::size()?;
     let mut display = display::Display::new(tw0, th0);
+    let mut registry = mouse::MouseRegistry::new();
 
     loop {
         let (tw, th) = terminal::size()?;
@@ -119,10 +121,12 @@ fn main() -> io::Result<()> {
         }
 
         // 渲染一整帧到 canvas（不中途 flush）
+        // 每帧重建 registry：各 render 函数边画边注册按钮坐标
+        registry.clear();
         {
             let mut w = display.writer();
             w.clear();
-            ui::render_frame(&mut w, &app, tw, th);
+            ui::render_frame(&mut w, &app, tw, th, &mut registry);
         }
         // 一次 flush = 一次 write_all（内部做 cell diff）
         display.flush(&mut out)?;
@@ -139,7 +143,10 @@ fn main() -> io::Result<()> {
                 }
             }
             Ok(AppEvent::Input(Event::Mouse(mouse))) => {
-                input::handle_mouse(&mut app, mouse, tw, th);
+                let ev = mouse::AppMouseEvent::from_crossterm(mouse);
+                if !input::handle_mouse_with_registry(&mut app, ev, tw, th, &registry) {
+                    input::handle_mouse(&mut app, mouse, tw, th);
+                }
             }
             Ok(AppEvent::Input(Event::Resize(_, _))) => { /* 下一帧自动适配 */ }
             Ok(AppEvent::ToastExpire(id)) => {

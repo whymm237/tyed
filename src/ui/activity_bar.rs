@@ -36,7 +36,7 @@ fn icon_fg(tab: BottomTab, app: &App) -> crossterm::style::Color {
     }
 }
 
-pub fn render(w: &mut CanvasWriter, app: &App, total_h: u16) {
+pub fn render(w: &mut CanvasWriter, app: &App, total_h: u16, reg: &mut crate::mouse::MouseRegistry) {
     let ab_w = crate::app::ACTIVITY_BAR_W;
     let bg = crate::ui::s_pair(w, app.theme.ui_activity_bar_bg_color, app.theme.ui_activity_bar_bg_color);
     w.fill_rect(0, 1, ab_w, total_h, bg);
@@ -47,6 +47,10 @@ pub fn render(w: &mut CanvasWriter, app: &App, total_h: u16) {
     for (i, item) in ACTIVITY_ITEMS.iter().enumerate() {
         let item_y = start_y + i as u16 * ACTIVITY_ITEM_H;
         if item_y + ACTIVITY_ITEM_H - 1 > total_h && item_y > total_h { break; }
+        reg.add_button(
+            crate::mouse::Rect::new(0, item_y, ab_w, ACTIVITY_ITEM_H),
+            crate::mouse::ButtonAction::ActivityTab(item.tab),
+        );
         let is_active = app.bottom_open && app.bottom_active_tab == item.tab;
         let item_bg_color = if is_active { app.theme.ui_activity_bar_active_bg_color } else { app.theme.ui_activity_bar_bg_color };
         let item_fg_color = if is_active { app.theme.ui_activity_bar_active_fg_color } else { icon_fg(item.tab, app) };

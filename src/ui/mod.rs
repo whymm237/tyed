@@ -55,7 +55,7 @@ pub fn s_reverse(w: &mut CanvasWriter, fg: crossterm::style::Color, bg: crosster
 
 /// 全屏渲染入口：7 分区按"低优先级先画、高优先级后画"的顺序绘制。
 /// 优先级（低→高）：editor → tab_bar → sidebar → bottom → activity_bar → top_bar
-pub fn render_frame(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16) {
+pub fn render_frame(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16, reg: &mut crate::mouse::MouseRegistry) {
     let ab = crate::app::ACTIVITY_BAR_W;
     let sb = if app.sidebar_open { app.sidebar_w } else { 0 };
     let bh = if app.bottom_open { app.bottom_h } else { 0 };
@@ -64,23 +64,23 @@ pub fn render_frame(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16) {
 
     // 1) editor 区域（最低优先级）
     let ev = crate::geometry::calc_editor_view(app, term_w, term_h);
-    editor_view::render(w, app, ev);
+    editor_view::render(w, app, ev, reg);
 
     // 2) tab_bar
-    tab_bar::render(w, app, term_w, tab_start_x);
+    tab_bar::render(w, app, term_w, tab_start_x, reg);
 
     // 3) sidebar
-    sidebar::render(w, app, ab, sb, mid_h);
+    sidebar::render(w, app, ab, sb, mid_h, reg);
 
     // 4) bottom panel
-    bottom_panel::render(w, app, term_w, term_h, bh);
+    bottom_panel::render(w, app, term_w, term_h, bh, reg);
 
     // 5) activity bar
-    activity_bar::render(w, app, term_h.saturating_sub(1));
+    activity_bar::render(w, app, term_h.saturating_sub(1), reg);
 
     // 6) top bar（最高优先级）
-    top_bar::render(w, app, term_w);
+    top_bar::render(w, app, term_w, reg);
 
     // 7) overlays（在所有面板之上）
-    overlays::render_all(w, app, term_w, term_h);
+    overlays::render_all(w, app, term_w, term_h, reg);
 }

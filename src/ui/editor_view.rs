@@ -5,10 +5,14 @@ use crate::geometry::{get_gutter_width, EditorView};
 use crate::highlight::highlight_line;
 use crate::ui::s_pair;
 
-pub fn render(w: &mut CanvasWriter, app: &App, view: EditorView) {
+pub fn render(w: &mut CanvasWriter, app: &App, view: EditorView, reg: &mut crate::mouse::MouseRegistry) {
     if view.w == 0 || view.h == 0 { return; }
 
     let pure_bg = s_pair(w, app.theme.ui_bg_color, app.theme.ui_bg_color);
+    reg.add_area(
+        crate::mouse::Rect::new(view.x, view.y, view.w, view.h),
+        crate::mouse::AreaKind::EditorText,
+    );
     w.fill_rect(view.x, view.y, view.w, view.h, pure_bg);
 
     if app.tabs.is_empty() { return; }

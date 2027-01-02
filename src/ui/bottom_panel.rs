@@ -2,10 +2,16 @@ use crate::app::{App, BottomTab};
 use crate::display::{CanvasWriter, StyleColor};
 use crate::ui::{pad_right, s_pair, truncate_width, width};
 
-pub fn render(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16, bottom_h: u16) {
+pub fn render(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16, bottom_h: u16, reg: &mut crate::mouse::MouseRegistry) {
     if !app.bottom_open || bottom_h == 0 { return; }
     let by = term_h.saturating_sub(bottom_h);
     let ab_w = crate::app::ACTIVITY_BAR_W;
+
+    // 标题栏整行 → drag handle（绝对坐标）
+    reg.add_button(
+        crate::mouse::Rect::new(ab_w, by, term_w.saturating_sub(ab_w), 1),
+        crate::mouse::ButtonAction::BottomDragHandle,
+    );
 
     // 左侧让位给 activity bar（activity bar 优先级高于 bottom panel）
     w.set_x_offset(ab_w);

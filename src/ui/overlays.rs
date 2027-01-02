@@ -3,7 +3,7 @@ use crate::display::CanvasWriter;
 use crate::geometry::{calc_cursor_pos, get_dialog_layout};
 use crate::ui::{pad_center, pad_right, s_pair, width};
 
-pub fn render_all(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16) {
+pub fn render_all(w: &mut CanvasWriter, app: &App, term_w: u16, term_h: u16, _reg: &mut crate::mouse::MouseRegistry) {
     render_toast(w, app, term_w, term_h);
     render_confirm(w, app, term_w, term_h);
     render_input_dialog(w, app, term_w, term_h);
